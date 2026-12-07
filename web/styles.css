@@ -276,6 +276,41 @@ body {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 25%, transparent);
 }
 
+.input-icon-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.search-wrap {
+  max-width: 340px;
+  flex: 1;
+}
+
+.input-icon {
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 140ms ease;
+}
+
+.input-icon-wrap:focus-within .input-icon,
+.m2o-input-wrap:focus-within .input-icon {
+  color: var(--accent);
+}
+
+.input-has-icon {
+  width: 100%;
+  padding-left: 36px;
+}
+
 .btn {
   height: 40px;
   padding: 0 16px;
