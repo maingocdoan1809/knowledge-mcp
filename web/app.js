@@ -682,15 +682,42 @@ window.addEventListener('DOMContentLoaded', async () => {
     showToast('MCP logs cleared');
   });
 
-  setInterval(() => {
-    if (state.activeView === 'mcp' && el('mcp-autorefresh')?.checked) {
-      refreshMcpStatusAndLogs();
-    }
-  }, 5000);
+  connectWebSocket();
 
   await refreshAll();
   await refreshMcpStatusAndLogs();
 });
+
+function connectWebSocket() {
+  const badge = el('ws-status-badge');
+  const setBadge = (ok, label) => {
+    if (!badge) return;
+    badge.innerHTML = `<i class="dot ${ok ? 'dot-ok' : 'dot-ask'}" aria-hidden="true"></i>${label}`;
+  };
+
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+  ws.addEventListener('open', () => setBadge(true, 'Live (WebSocket)'));
+  ws.addEventListener('message', async (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'sync') {
+        await refreshAll();
+        await refreshMcpStatusAndLogs();
+      }
+    } catch {
+      // ignore
+    }
+  });
+  ws.addEventListener('close', () => {
+    setBadge(false, 'Reconnecting...');
+    setTimeout(connectWebSocket, 1500);
+  });
+  ws.addEventListener('error', () => {
+    ws.close();
+  });
+}
 
 async function refreshMcpStatusAndLogs() {
   try {

@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { WebSocketServer, WebSocket } from 'ws';
 import { createActiveStore, writeBootstrapConfig } from '../db/factory.js';
 import { migrateDatabase, type IKnowledgeStore } from '../db/repository.js';
 import { generateEmbedding } from '../db/vector.js';
@@ -108,7 +109,7 @@ async function readBody(req: http.IncomingMessage): Promise<Record<string, unkno
 
 export function createWebServer(initialStore: IKnowledgeStore): http.Server {
   let store = initialStore;
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, {
@@ -463,8 +464,56 @@ export function createWebServer(initialStore: IKnowledgeStore): http.Server {
       res.end('Not Found');
     } catch (err) {
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      if (req.method && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && res.statusCode < 400) {
+        broadcastSync(req.url || 'mutation');
+      }
     }
   });
+
+  const wss = new WebSocketServer({ server, path: '/ws' });
+  const broadcastSync = (reason: string) => {
+    const msg = JSON.stringify({ type: 'sync', reason, timestamp: Date.now() });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(msg);
+      }
+    }
+  };
+
+  // Watch SQLite DB & WAL file so external MCP servers/hooks trigger instant WS push
+  let dbWatcher: fs.FSWatcher | null = null;
+  let watchTimer: NodeJS.Timeout | null = null;
+  const setupDbWatcher = () => {
+    if (dbWatcher) {
+      dbWatcher.close();
+      dbWatcher = null;
+    }
+    if (store.dbPath.startsWith('postgres')) return;
+    try {
+      const dir = path.dirname(store.dbPath);
+      const base = path.basename(store.dbPath);
+      if (fs.existsSync(dir)) {
+        dbWatcher = fs.watch(dir, (_event, filename) => {
+          if (filename && filename.startsWith(base)) {
+            if (watchTimer) clearTimeout(watchTimer);
+            watchTimer = setTimeout(() => broadcastSync('external_db_write'), 150);
+          }
+        });
+      }
+    } catch {
+      // Ignore watcher errors on unsupported FS
+    }
+  };
+  setupDbWatcher();
+
+  server.on('close', () => {
+    if (watchTimer) clearTimeout(watchTimer);
+    if (dbWatcher) dbWatcher.close();
+    wss.close();
+  });
+
+  return server;
 }
 
 // Run standalone when executed directly
