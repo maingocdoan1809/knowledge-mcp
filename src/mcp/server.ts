@@ -2,9 +2,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { KnowledgeStore, importanceMeetsThreshold } from '../db/store.js';
+import { importanceMeetsThreshold } from '../db/store.js';
+import { createActiveStore } from '../db/factory.js';
 
-const store = new KnowledgeStore();
+const store = await createActiveStore();
 
 const server = new McpServer({
   name: 'knowledge-mcp',
@@ -20,7 +21,7 @@ server.tool(
   'Get current knowledge capture settings (captureMode: ask | auto | off, minImportance, dbProvider, embeddingEnabled).',
   {},
   async () => {
-    const settings = store.getSettings();
+    const settings = await store.getSettings();
     return {
       content: [
         {
@@ -54,7 +55,7 @@ server.tool(
     reasoning: z.string().describe('Why this is a breakthrough/milestone rather than routine chatter')
   },
   async ({ candidate_title, candidate_summary, candidate_category, candidate_importance, reasoning }) => {
-    const settings = store.getSettings();
+    const settings = await store.getSettings();
     const meetsThreshold = importanceMeetsThreshold(candidate_importance, settings.minImportance);
 
     const related = await store.searchKnowledge({
@@ -151,7 +152,7 @@ server.tool(
       related_ids: args.related_ids
     });
 
-    const links = store.getLinksForNode(item.id);
+    const links = await store.getLinksForNode(item.id);
     const { embedding: _drop, ...safeItem } = item;
 
     return {
@@ -207,22 +208,25 @@ server.tool(
     id: z.string()
   },
   async ({ id }) => {
-    const item = store.getKnowledge(id);
+    const item = await store.getKnowledge(id);
     if (!item) {
       return {
         isError: true,
         content: [{ type: 'text', text: `Knowledge not found: ${id}` }]
       };
     }
-    const links = store.getLinksForNode(id).map((l) => {
-      const otherId = l.source_id === id ? l.target_id : l.source_id;
-      const other = store.getKnowledge(otherId);
-      return {
-        ...l,
-        connected_title: other?.title ?? '(unknown)',
-        connected_category: other?.category ?? ''
-      };
-    });
+    const rawLinks = await store.getLinksForNode(id);
+    const links = await Promise.all(
+      rawLinks.map(async (l) => {
+        const otherId = l.source_id === id ? l.target_id : l.source_id;
+        const other = await store.getKnowledge(otherId);
+        return {
+          ...l,
+          connected_title: other?.title ?? '(unknown)',
+          connected_category: other?.category ?? ''
+        };
+      })
+    );
     const { embedding: _drop, ...safeItem } = item;
     return {
       content: [{ type: 'text', text: JSON.stringify({ knowledge: safeItem, links }, null, 2) }]
@@ -241,7 +245,7 @@ server.tool(
     note: z.string().optional()
   },
   async (args) => {
-    const link = store.createLink(args);
+    const link = await store.createLink(args);
     return {
       content: [{ type: 'text', text: JSON.stringify({ linked: true, link }, null, 2) }]
     };
@@ -295,7 +299,7 @@ server.tool(
   {},
   async () => {
     return {
-      content: [{ type: 'text', text: JSON.stringify(store.listCategories(), null, 2) }]
+      content: [{ type: 'text', text: JSON.stringify(await store.listCategories(), null, 2) }]
     };
   }
 );

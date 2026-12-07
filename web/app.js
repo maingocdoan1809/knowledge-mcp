@@ -634,6 +634,21 @@ window.addEventListener('DOMContentLoaded', async () => {
     showBanner(el('db-test-status'), res.ok, res.message);
   });
 
+  el('btn-migrate-db').addEventListener('click', async () => {
+    const form = collectSettingsForm();
+    if (!window.confirm(`Migrate all existing categories, knowledge, and links into ${form.dbProvider}?`)) return;
+    try {
+      const res = await api('/api/settings/migrate-db', {
+        method: 'POST',
+        body: JSON.stringify(form)
+      });
+      showBanner(el('db-test-status'), res.ok, res.message);
+      showToast('Database migration completed');
+    } catch (err) {
+      showBanner(el('db-test-status'), false, err.message);
+    }
+  });
+
   el('btn-test-embed').addEventListener('click', async () => {
     const res = await api('/api/settings/test-embed', {
       method: 'POST',

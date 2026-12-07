@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import net from 'node:net';
+import { Pool } from 'pg';
+import type { ExportSnapshot, IKnowledgeStore } from './repository.js';
 import type {
   AppSettings,
   CategoryItem,
@@ -83,7 +84,7 @@ export function importanceMeetsThreshold(
   return IMPORTANCE_RANK[level] >= IMPORTANCE_RANK[threshold];
 }
 
-export class KnowledgeStore {
+export class KnowledgeStore implements IKnowledgeStore {
   private db: DatabaseSync;
   public readonly dbPath: string;
 
@@ -810,27 +811,77 @@ export class KnowledgeStore {
       if (!merged.postgresUrl) {
         return { ok: false, message: 'Postgres connection URL is empty' };
       }
+      const testPool = new Pool({ connectionString: merged.postgresUrl, connectionTimeoutMillis: 3000 });
       try {
-        const parsed = new URL(merged.postgresUrl);
-        const host = parsed.hostname;
-        const port = Number(parsed.port || 5432);
-        await new Promise<void>((resolve, reject) => {
-          const socket = net.createConnection({ host, port, timeout: 3000 }, () => {
-            socket.end();
-            resolve();
-          });
-          socket.on('error', reject);
-          socket.on('timeout', () => {
-            socket.destroy();
-            reject(new Error(`TCP timeout connecting to ${host}:${port}`));
-          });
-        });
-        return { ok: true, message: `PostgreSQL TCP reachable at ${host}:${port}` };
+        await testPool.query('SELECT 1');
+        return { ok: true, message: 'PostgreSQL query SELECT 1 OK' };
       } catch (err) {
         return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      } finally {
+        await testPool.end().catch(() => {});
       }
     }
 
     return { ok: false, message: `Unsupported provider: ${merged.dbProvider}` };
+  }
+
+  exportSnapshot(): ExportSnapshot {
+    const categories = this.listCategories();
+    const kRows = this.db.prepare('SELECT * FROM knowledge').all() as Array<Record<string, unknown>>;
+    const lRows = this.db.prepare('SELECT * FROM links').all() as unknown as KnowledgeLink[];
+    return {
+      categories,
+      knowledge: kRows.map((r) => this.rowToKnowledge(r)),
+      links: lRows,
+      settings: this.getSettings()
+    };
+  }
+
+  importSnapshot(snapshot: ExportSnapshot): { categories: number; knowledge: number; links: number } {
+    for (const c of snapshot.categories) {
+      this.db
+        .prepare(
+          `INSERT INTO categories (id, name, display_name, description, color_token, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(name) DO UPDATE SET display_name = excluded.display_name, description = excluded.description`
+        )
+        .run(c.id, c.name, c.display_name || toDisplayName(c.name), c.description ?? '', c.color_token ?? 'accent', c.created_at);
+    }
+    for (const k of snapshot.knowledge) {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO knowledge
+           (id, title, summary, content, category, importance, tags, source_agent, source_session, embedding, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          k.id,
+          k.title,
+          k.summary,
+          k.content,
+          k.category,
+          k.importance,
+          JSON.stringify(k.tags ?? []),
+          k.source_agent,
+          k.source_session,
+          k.embedding ? JSON.stringify(k.embedding) : null,
+          k.created_at,
+          k.updated_at
+        );
+      this.syncFts(k);
+    }
+    for (const l of snapshot.links) {
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO links (id, source_id, target_id, relation, strength, note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(l.id, l.source_id, l.target_id, l.relation, l.strength, l.note ?? null, l.created_at);
+    }
+    return {
+      categories: snapshot.categories.length,
+      knowledge: snapshot.knowledge.length,
+      links: snapshot.links.length
+    };
   }
 }

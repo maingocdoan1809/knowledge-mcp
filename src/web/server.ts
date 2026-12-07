@@ -3,9 +3,10 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KnowledgeStore } from '../db/store.js';
+import { createActiveStore, writeBootstrapConfig } from '../db/factory.js';
+import { migrateDatabase, type IKnowledgeStore } from '../db/repository.js';
 import { generateEmbedding } from '../db/vector.js';
-import type { ImportanceLevel, SourceAgent } from '../db/types.js';
+import type { AppSettings, DbProvider, ImportanceLevel, SourceAgent } from '../db/types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '../../web');
@@ -40,7 +41,8 @@ async function readBody(req: http.IncomingMessage): Promise<Record<string, unkno
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-export function createWebServer(store: KnowledgeStore): http.Server {
+export function createWebServer(initialStore: IKnowledgeStore): http.Server {
+  let store = initialStore;
   return http.createServer(async (req, res) => {
     try {
       if (req.method === 'OPTIONS') {
@@ -62,7 +64,7 @@ export function createWebServer(store: KnowledgeStore): http.Server {
       }
 
       if (pathname === '/api/graph' && req.method === 'GET') {
-        return sendJson(res, 200, store.getGraphData());
+        return sendJson(res, 200, await store.getGraphData());
       }
 
       if (pathname === '/api/knowledge' && req.method === 'GET') {
@@ -102,10 +104,10 @@ export function createWebServer(store: KnowledgeStore): http.Server {
       if (knowledgeMatch) {
         const id = decodeURIComponent(knowledgeMatch[1]);
         if (req.method === 'GET') {
-          const item = store.getKnowledge(id);
+          const item = await store.getKnowledge(id);
           if (!item) return sendJson(res, 404, { error: 'Not found' });
           const { embedding: _drop, ...safe } = item;
-          const links = store.getLinksForNode(id);
+          const links = await store.getLinksForNode(id);
           return sendJson(res, 200, { knowledge: safe, links });
         }
         if (req.method === 'PATCH') {
@@ -130,7 +132,7 @@ export function createWebServer(store: KnowledgeStore): http.Server {
 
       if (pathname === '/api/links' && req.method === 'POST') {
         const body = await readBody(req);
-        const link = store.createLink({
+        const link = await store.createLink({
           source_id: String(body.source_id),
           target_id: String(body.target_id),
           relation: (body.relation as 'relates_to') || 'relates_to',
@@ -142,17 +144,17 @@ export function createWebServer(store: KnowledgeStore): http.Server {
 
       const linkMatch = pathname.match(/^\/api\/links\/([^/]+)$/);
       if (linkMatch && req.method === 'DELETE') {
-        const deleted = store.deleteLink(decodeURIComponent(linkMatch[1]));
+        const deleted = await store.deleteLink(decodeURIComponent(linkMatch[1]));
         return sendJson(res, deleted ? 200 : 404, { deleted });
       }
 
       if (pathname === '/api/categories' && req.method === 'GET') {
-        return sendJson(res, 200, store.listCategories());
+        return sendJson(res, 200, await store.listCategories());
       }
 
       if (pathname === '/api/categories' && req.method === 'POST') {
         const body = await readBody(req);
-        const cat = store.createCategory({
+        const cat = await store.createCategory({
           name: String(body.name || body.display_name || ''),
           display_name: body.display_name ? String(body.display_name) : undefined,
           description: body.description ? String(body.description) : '',
@@ -166,7 +168,7 @@ export function createWebServer(store: KnowledgeStore): http.Server {
         const catId = decodeURIComponent(catMatch[1]);
         if (req.method === 'PATCH') {
           const body = await readBody(req);
-          const updated = store.updateCategory(catId, {
+          const updated = await store.updateCategory(catId, {
             name: body.name !== undefined ? String(body.name) : undefined,
             display_name: body.display_name !== undefined ? String(body.display_name) : undefined,
             description: body.description !== undefined ? String(body.description) : undefined,
@@ -175,19 +177,61 @@ export function createWebServer(store: KnowledgeStore): http.Server {
           return sendJson(res, updated ? 200 : 404, updated ?? { error: 'Not found' });
         }
         if (req.method === 'DELETE') {
-          const deleted = store.deleteCategory(catId);
+          const deleted = await store.deleteCategory(catId);
           return sendJson(res, deleted ? 200 : 404, { deleted });
         }
       }
 
       if (pathname === '/api/settings' && req.method === 'GET') {
-        return sendJson(res, 200, store.getSettings());
+        return sendJson(res, 200, await store.getSettings());
       }
 
       if (pathname === '/api/settings' && req.method === 'PUT') {
-        const body = await readBody(req);
-        const updated = store.updateSettings(body);
+        const body = await readBody(req) as Partial<AppSettings>;
+        const prev = await store.getSettings();
+        const updated = await store.updateSettings(body);
+        writeBootstrapConfig(updated);
+
+        // Hot-swap active store if database provider or target URL changed
+        const providerChanged =
+          (body.dbProvider && body.dbProvider !== prev.dbProvider) ||
+          (updated.dbProvider === 'postgres' && body.postgresUrl && body.postgresUrl !== prev.postgresUrl) ||
+          (updated.dbProvider === 'sqlite' && body.sqlitePath && body.sqlitePath !== prev.sqlitePath);
+
+        if (providerChanged && (updated.dbProvider === 'sqlite' || updated.dbProvider === 'postgres')) {
+          const nextStore = await createActiveStore({
+            dbProvider: updated.dbProvider,
+            sqlitePath: updated.sqlitePath,
+            postgresUrl: updated.postgresUrl
+          });
+          await nextStore.updateSettings(updated);
+          await store.close();
+          store = nextStore;
+        }
         return sendJson(res, 200, updated);
+      }
+
+      if (pathname === '/api/settings/migrate-db' && req.method === 'POST') {
+        const body = await readBody(req) as Partial<AppSettings>;
+        const targetProvider = (body.dbProvider || 'postgres') as DbProvider;
+        if (targetProvider !== 'sqlite' && targetProvider !== 'postgres') {
+          return sendJson(res, 400, { ok: false, message: 'Migration supports sqlite or postgres targets.' });
+        }
+        const targetStore = await createActiveStore({
+          dbProvider: targetProvider,
+          sqlitePath: body.sqlitePath,
+          postgresUrl: body.postgresUrl
+        });
+        try {
+          const counts = await migrateDatabase(store, targetStore);
+          return sendJson(res, 200, {
+            ok: true,
+            message: `Migrated ${counts.categories} categories, ${counts.knowledge} knowledge items, ${counts.links} links to ${targetProvider}.`,
+            counts
+          });
+        } finally {
+          await targetStore.close();
+        }
       }
 
       if (pathname === '/api/settings/test-db' && req.method === 'POST') {
@@ -198,7 +242,7 @@ export function createWebServer(store: KnowledgeStore): http.Server {
 
       if (pathname === '/api/settings/test-embed' && req.method === 'POST') {
         const body = await readBody(req);
-        const merged = { ...store.getSettings(), ...body };
+        const merged = { ...(await store.getSettings()), ...body };
         if (!merged.embeddingEnabled || merged.embeddingProvider === 'none') {
           return sendJson(res, 200, {
             ok: true,
@@ -252,10 +296,11 @@ const isMain =
   path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (isMain) {
-  const store = new KnowledgeStore();
-  const port = Number(process.env.KNOWLEDGE_WEB_PORT || store.getSettings().webPort || 3777);
+  const store = await createActiveStore();
+  const settings = await store.getSettings();
+  const port = Number(process.env.KNOWLEDGE_WEB_PORT || settings.webPort || 3777);
   const server = createWebServer(store);
   server.listen(port, '127.0.0.1', () => {
-    console.log(`Knowledge MCP Web UI listening at http://127.0.0.1:${port}`);
+    console.log(`Knowledge MCP Web UI listening at http://127.0.0.1:${port} (${settings.dbProvider})`);
   });
 }

@@ -134,6 +134,20 @@ test('Web HTTP API serves UI and handles CRUD + diagnostics', async () => {
     assert.equal(patchCatRes.status, 200);
     const updatedItem = await (await fetch(`${baseUrl}/api/knowledge/${created.id}`)).json();
     assert.equal(updatedItem.knowledge.category, 'devtools');
+
+    // Database migration endpoint copies categories & knowledge cleanly
+    const targetDb = tempDbPath();
+    const migRes = await fetch(`${baseUrl}/api/settings/migrate-db`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dbProvider: 'sqlite', sqlitePath: targetDb })
+    });
+    const migJson = await migRes.json();
+    assert.equal(migJson.ok, true);
+    assert.ok(migJson.counts.knowledge >= 1);
+    fs.rmSync(targetDb, { force: true });
+    fs.rmSync(`${targetDb}-wal`, { force: true });
+    fs.rmSync(`${targetDb}-shm`, { force: true });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();
