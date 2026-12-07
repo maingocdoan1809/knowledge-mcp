@@ -161,9 +161,21 @@ export function createWebServer(store: KnowledgeStore): http.Server {
       }
 
       const catMatch = pathname.match(/^\/api\/categories\/([^/]+)$/);
-      if (catMatch && req.method === 'DELETE') {
-        const deleted = store.deleteCategory(decodeURIComponent(catMatch[1]));
-        return sendJson(res, deleted ? 200 : 404, { deleted });
+      if (catMatch) {
+        const catId = decodeURIComponent(catMatch[1]);
+        if (req.method === 'PATCH') {
+          const body = await readBody(req);
+          const updated = store.updateCategory(catId, {
+            name: body.name !== undefined ? String(body.name) : undefined,
+            description: body.description !== undefined ? String(body.description) : undefined,
+            color_token: body.color_token !== undefined ? String(body.color_token) : undefined
+          });
+          return sendJson(res, updated ? 200 : 404, updated ?? { error: 'Not found' });
+        }
+        if (req.method === 'DELETE') {
+          const deleted = store.deleteCategory(catId);
+          return sendJson(res, deleted ? 200 : 404, { deleted });
+        }
       }
 
       if (pathname === '/api/settings' && req.method === 'GET') {

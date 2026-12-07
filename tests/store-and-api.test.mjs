@@ -121,6 +121,19 @@ test('Web HTTP API serves UI and handles CRUD + diagnostics', async () => {
     });
     const embedCheck = await testEmbedRes.json();
     assert.equal(embedCheck.ok, true);
+
+    // Quick-edit category rename cascades to knowledge
+    const cats = await (await fetch(`${baseUrl}/api/categories`)).json();
+    const toolingCat = cats.find((c) => c.name === 'tooling');
+    assert.ok(toolingCat);
+    const patchCatRes = await fetch(`${baseUrl}/api/categories/${toolingCat.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'devtools', description: 'Developer tooling' })
+    });
+    assert.equal(patchCatRes.status, 200);
+    const updatedItem = await (await fetch(`${baseUrl}/api/knowledge/${created.id}`)).json();
+    assert.equal(updatedItem.knowledge.category, 'devtools');
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

@@ -324,10 +324,16 @@
           <input id="kf-title" class="input" type="text" required placeholder="e.g., Use WAL mode in node:sqlite for concurrent MCP + Web access" />
         </label>
         <div class="field-row">
-          <label class="field">
+          <div class="field">
             <span class="field-label">Category</span>
-            <select id="kf-category" class="select"></select>
-          </label>
+            <div class="m2o" id="cat-m2o">
+              <div class="m2o-input-wrap">
+                <input id="kf-category-input" class="input m2o-input" type="text" autocomplete="off" placeholder="Search or create category..." required />
+                <button id="kf-category-edit" class="m2o-action-btn" type="button" title="Quick edit category" aria-label="Quick edit category">✎</button>
+              </div>
+              <div id="kf-category-dropdown" class="m2o-dropdown hidden" role="listbox"></div>
+            </div>
+          </div>
           <label class="field">
             <span class="field-label">Importance</span>
             <select id="kf-importance" class="select">
@@ -353,6 +359,42 @@
         <div class="form-actions">
           <button id="modal-cancel" class="btn btn-secondary" type="button">Cancel</button>
           <button class="btn btn-primary" type="submit">Save Knowledge</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- QUICK EDIT CATEGORY MODAL -->
+  <div id="cat-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cat-modal-heading">
+    <div class="modal modal-sm panel">
+      <div class="panel-header">
+        <h2 id="cat-modal-heading" class="section-title">Edit Category</h2>
+        <button id="cat-modal-close" class="btn btn-secondary btn-icon" type="button" aria-label="Close">×</button>
+      </div>
+      <form id="cat-edit-form" class="stack">
+        <input id="ce-id" type="hidden" />
+        <label class="field">
+          <span class="field-label">Name</span>
+          <input id="ce-name" class="input" type="text" required placeholder="e.g. security" />
+        </label>
+        <label class="field">
+          <span class="field-label">Description</span>
+          <input id="ce-description" class="input" type="text" placeholder="Short description..." />
+        </label>
+        <label class="field">
+          <span class="field-label">Color Token</span>
+          <select id="ce-color" class="select">
+            <option value="primary">Primary (Violet)</option>
+            <option value="accent">Accent (Soft Violet)</option>
+            <option value="success">Success (Green)</option>
+            <option value="warning">Warning (Amber)</option>
+            <option value="danger">Danger (Red)</option>
+            <option value="muted">Muted (Neutral)</option>
+          </select>
+        </label>
+        <div class="form-actions">
+          <button id="cat-modal-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Category</button>
         </div>
       </form>
     </div>

@@ -690,6 +690,98 @@ body {
   overflow-y: auto;
 }
 
+.modal-sm {
+  max-width: 420px;
+}
+
+/* Odoo-style Many2one searchable + quick-create/edit widget */
+.m2o {
+  position: relative;
+}
+
+.m2o-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.m2o-input {
+  width: 100%;
+  padding-right: 36px;
+}
+
+.m2o-action-btn {
+  position: absolute;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+
+.m2o-action-btn:hover {
+  background: var(--elevated);
+  color: var(--accent);
+}
+
+.m2o-dropdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 6px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m2o-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.m2o-item:hover,
+.m2o-item.is-selected {
+  background: var(--elevated);
+}
+
+.m2o-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.m2o-item-desc {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.m2o-create {
+  color: var(--accent);
+  font-weight: 550;
+}
+
 @media (max-width: 960px) {
   .app-shell {
     flex-direction: column;

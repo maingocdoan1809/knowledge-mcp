@@ -219,6 +219,41 @@ export class KnowledgeStore {
     return res.changes > 0;
   }
 
+  updateCategory(
+    id: string,
+    patch: Partial<{ name: string; description: string; color_token: string }>
+  ): CategoryItem | null {
+    const existing = this.db
+      .prepare('SELECT * FROM categories WHERE id = ?')
+      .get(id) as CategoryItem | undefined;
+    if (!existing) return null;
+
+    const nextName =
+      patch.name !== undefined && patch.name.trim()
+        ? patch.name.trim().toLowerCase()
+        : existing.name;
+    const nextDesc =
+      patch.description !== undefined ? patch.description.trim() : existing.description;
+    const nextColor =
+      patch.color_token !== undefined ? patch.color_token : existing.color_token;
+
+    this.db
+      .prepare('UPDATE categories SET name = ?, description = ?, color_token = ? WHERE id = ?')
+      .run(nextName, nextDesc, nextColor, id);
+
+    if (nextName !== existing.name) {
+      this.db
+        .prepare('UPDATE knowledge SET category = ? WHERE category = ?')
+        .run(nextName, existing.name);
+      this.db
+        .prepare('UPDATE knowledge_fts SET category = ? WHERE category = ?')
+        .run(nextName, existing.name);
+    }
+
+    const updated = this.listCategories().find((c) => c.id === id);
+    return updated ?? { ...existing, name: nextName, description: nextDesc, color_token: nextColor };
+  }
+
   private ensureCategoryExists(name: string): void {
     const normalized = name.trim().toLowerCase() || 'architecture';
     const existing = this.db

@@ -105,17 +105,6 @@ function populateCategorySelects() {
     filterSel.appendChild(opt);
   }
   filterSel.value = prevFilter;
-
-  const modalSel = el('kf-category');
-  const prevModal = modalSel.value;
-  modalSel.innerHTML = '';
-  for (const c of state.categories) {
-    const opt = document.createElement('option');
-    opt.value = c.name;
-    opt.textContent = c.name;
-    modalSel.appendChild(opt);
-  }
-  if (prevModal) modalSel.value = prevModal;
 }
 
 function renderExplorerTable(items) {
@@ -231,6 +220,7 @@ function openModalForNew() {
   el('modal-heading').textContent = 'New Knowledge';
   el('kf-id').value = '';
   el('kf-title').value = '';
+  el('kf-category-input').value = state.categories[0]?.name || 'architecture';
   el('kf-summary').value = '';
   el('kf-content').value = '';
   el('kf-tags').value = '';
@@ -244,7 +234,7 @@ function openModalForEdit(id) {
   el('modal-heading').textContent = 'Edit Knowledge';
   el('kf-id').value = item.id;
   el('kf-title').value = item.title;
-  el('kf-category').value = item.category;
+  el('kf-category-input').value = item.category;
   el('kf-importance').value = item.importance;
   el('kf-summary').value = item.summary;
   el('kf-content').value = item.content;
@@ -254,6 +244,86 @@ function openModalForEdit(id) {
 
 function closeModal() {
   el('modal-backdrop').classList.add('hidden');
+  el('kf-category-dropdown').classList.add('hidden');
+}
+
+// Odoo-style Many2one Category Picker & Quick-Edit Modal
+function renderCategoryDropdown(queryText = '') {
+  const dropdown = el('kf-category-dropdown');
+  const q = queryText.trim().toLowerCase();
+  const matches = state.categories.filter(
+    (c) => c.name.includes(q) || (c.description || '').toLowerCase().includes(q)
+  );
+  const exactExists = state.categories.some((c) => c.name === q);
+
+  dropdown.innerHTML = '';
+  for (const c of matches) {
+    const row = document.createElement('div');
+    row.className = 'm2o-item';
+    if (c.name === q) row.classList.add('is-selected');
+    row.innerHTML = `
+      <div class="m2o-item-main">
+        <span>${escapeHtml(c.name)} <span class="muted">(${c.count ?? 0})</span></span>
+        ${c.description ? `<span class="m2o-item-desc">${escapeHtml(c.description)}</span>` : ''}
+      </div>
+      <button type="button" class="m2o-action-btn" style="position:static" title="Quick edit" data-m2o-edit="${c.id}">✎</button>
+    `;
+    row.addEventListener('mousedown', (e) => {
+      if (e.target.closest('[data-m2o-edit]')) return;
+      e.preventDefault();
+      el('kf-category-input').value = c.name;
+      dropdown.classList.add('hidden');
+    });
+    row.querySelector('[data-m2o-edit]').addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropdown.classList.add('hidden');
+      openCategoryModal(c);
+    });
+    dropdown.appendChild(row);
+  }
+
+  if (q && !exactExists) {
+    const quickCreate = document.createElement('div');
+    quickCreate.className = 'm2o-item m2o-create';
+    quickCreate.textContent = `+ Create "${q}"`;
+    quickCreate.addEventListener('mousedown', async (e) => {
+      e.preventDefault();
+      const created = await api('/api/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: q })
+      });
+      await refreshAll();
+      el('kf-category-input').value = created.name;
+      dropdown.classList.add('hidden');
+    });
+    dropdown.appendChild(quickCreate);
+
+    const createAndEdit = document.createElement('div');
+    createAndEdit.className = 'm2o-item m2o-create';
+    createAndEdit.textContent = `Create & Edit "${q}"...`;
+    createAndEdit.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      dropdown.classList.add('hidden');
+      openCategoryModal({ id: '', name: q, description: '', color_token: 'accent' });
+    });
+    dropdown.appendChild(createAndEdit);
+  }
+
+  dropdown.classList.toggle('hidden', dropdown.children.length === 0);
+}
+
+function openCategoryModal(cat) {
+  el('cat-modal-heading').textContent = cat?.id ? 'Quick Edit Category' : 'Create Category';
+  el('ce-id').value = cat?.id || '';
+  el('ce-name').value = cat?.name || '';
+  el('ce-description').value = cat?.description || '';
+  el('ce-color').value = cat?.color_token || 'accent';
+  el('cat-modal-backdrop').classList.remove('hidden');
+}
+
+function closeCategoryModal() {
+  el('cat-modal-backdrop').classList.add('hidden');
 }
 
 // Settings & Categories
@@ -308,11 +378,17 @@ function renderCategoriesList() {
     const chip = document.createElement('span');
     chip.className = 'chip';
     chip.innerHTML = `
-      <span>${escapeHtml(c.name)} (${c.count ?? 0})</span>
+      <span style="cursor:pointer" title="${escapeHtml(c.description || 'Click to quick edit')}" data-edit-cat="${c.id}">${escapeHtml(c.name)} (${c.count ?? 0})</span>
       <button type="button" title="Delete category" data-del-cat="${c.id}">×</button>
     `;
     list.appendChild(chip);
   }
+  list.querySelectorAll('[data-edit-cat]').forEach((span) => {
+    span.addEventListener('click', () => {
+      const cat = state.categories.find((c) => c.id === span.dataset.editCat);
+      if (cat) openCategoryModal(cat);
+    });
+  });
   list.querySelectorAll('[data-del-cat]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       await api(`/api/categories/${encodeURIComponent(btn.dataset.delCat)}`, { method: 'DELETE' });
@@ -381,12 +457,51 @@ window.addEventListener('DOMContentLoaded', async () => {
     await openDrawer(state.selectedId);
   });
 
+  const catInput = el('kf-category-input');
+  catInput.addEventListener('focus', () => renderCategoryDropdown(catInput.value));
+  catInput.addEventListener('input', () => renderCategoryDropdown(catInput.value));
+  catInput.addEventListener('blur', () => {
+    setTimeout(() => el('kf-category-dropdown').classList.add('hidden'), 150);
+  });
+
+  el('kf-category-edit').addEventListener('click', () => {
+    const currentName = catInput.value.trim().toLowerCase();
+    const existing = state.categories.find((c) => c.name === currentName);
+    openCategoryModal(existing || { id: '', name: currentName, description: '', color_token: 'accent' });
+  });
+
+  el('cat-modal-close').addEventListener('click', closeCategoryModal);
+  el('cat-modal-cancel').addEventListener('click', closeCategoryModal);
+  el('cat-edit-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const catId = el('ce-id').value;
+    const payload = {
+      name: el('ce-name').value.trim().toLowerCase(),
+      description: el('ce-description').value.trim(),
+      color_token: el('ce-color').value
+    };
+    const saved = catId
+      ? await api(`/api/categories/${encodeURIComponent(catId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        })
+      : await api('/api/categories', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+    closeCategoryModal();
+    await refreshAll();
+    if (saved?.name) {
+      el('kf-category-input').value = saved.name;
+    }
+  });
+
   el('knowledge-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = el('kf-id').value;
     const payload = {
       title: el('kf-title').value,
-      category: el('kf-category').value,
+      category: el('kf-category-input').value.trim().toLowerCase() || 'architecture',
       importance: el('kf-importance').value,
       summary: el('kf-summary').value,
       content: el('kf-content').value,
