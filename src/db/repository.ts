@@ -49,6 +49,7 @@ export interface IKnowledgeStore {
     summary: string;
     content: string;
     category: string;
+    project?: string;
     importance: ImportanceLevel;
     tags?: string[];
     source_agent?: SourceAgent;
@@ -63,6 +64,7 @@ export interface IKnowledgeStore {
       summary: string;
       content: string;
       category: string;
+      project: string;
       importance: ImportanceLevel;
       tags: string[];
     }>
@@ -71,10 +73,12 @@ export interface IKnowledgeStore {
   searchKnowledge(params: {
     query?: string;
     category?: string;
+    project?: string;
     importance?: ImportanceLevel;
     source_agent?: SourceAgent;
     limit?: number;
   }): Promise<KnowledgeSearchResult[]>;
+  listProjects(): MaybePromise<Array<{ name: string; count: number }>>;
 
   // Links & Graph
   createLink(input: {

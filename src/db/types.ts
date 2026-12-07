@@ -11,6 +11,7 @@ export interface KnowledgeItem {
   summary: string;
   content: string;
   category: string;
+  project: string;
   importance: ImportanceLevel;
   tags: string[];
   source_agent: SourceAgent;

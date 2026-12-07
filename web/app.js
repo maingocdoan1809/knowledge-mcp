@@ -82,6 +82,7 @@ async function refreshAll() {
   el('stat-mode').textContent = settings.captureMode;
 
   populateCategorySelects();
+  populateProjectSelects();
   renderFiltered();
   renderCategoriesList();
   populateSettingsForm(settings);
@@ -89,14 +90,16 @@ async function refreshAll() {
 
 function getFilteredNodes() {
   const q = el('global-search').value.trim().toLowerCase();
+  const proj = el('filter-project').value;
   const cat = el('filter-category').value;
   const imp = el('filter-importance').value;
 
   return state.nodes.filter((n) => {
+    if (proj && (n.project || 'general') !== proj) return false;
     if (cat && n.category !== cat) return false;
     if (imp && n.importance !== imp) return false;
     if (q) {
-      const hay = `${n.title} ${n.summary} ${n.content} ${(n.tags || []).join(' ')}`.toLowerCase();
+      const hay = `${n.title} ${n.summary} ${n.content} ${n.project || ''} ${(n.tags || []).join(' ')}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -156,6 +159,36 @@ function populateCategorySelects() {
   filterSel.value = prevFilter;
 }
 
+function populateProjectSelects() {
+  const counts = new Map();
+  for (const n of state.nodes) {
+    const p = n.project || 'general';
+    counts.set(p, (counts.get(p) ?? 0) + 1);
+  }
+  const projects = Array.from(counts.keys()).sort();
+
+  const filterSel = el('filter-project');
+  const prev = filterSel.value;
+  filterSel.innerHTML = '<option value="">All Projects</option>';
+  for (const p of projects) {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = `${p} (${counts.get(p)})`;
+    filterSel.appendChild(opt);
+  }
+  filterSel.value = prev;
+
+  const dl = el('project-datalist');
+  if (dl) {
+    dl.innerHTML = '';
+    for (const p of projects) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      dl.appendChild(opt);
+    }
+  }
+}
+
 function renderExplorerTable(items) {
   el('explorer-count').textContent = `${items.length} items`;
   const tbody = el('knowledge-tbody');
@@ -168,6 +201,7 @@ function renderExplorerTable(items) {
         <div class="row-title" data-open="${item.id}">${escapeHtml(item.title)}</div>
         <div class="row-summary">${escapeHtml(item.summary)}</div>
       </td>
+      <td class="muted">${escapeHtml(item.project || 'general')}</td>
       <td>${escapeHtml(categoryDisplayName(item.category))}</td>
       <td><span class="badge badge-${item.importance}"><i class="dot dot-${item.importance}" aria-hidden="true"></i>${IMPORTANCE_LABELS[item.importance] || item.importance}</span></td>
       <td class="muted">${escapeHtml(AGENT_LABELS[item.source_agent] || item.source_agent)}</td>
@@ -199,6 +233,7 @@ async function openDrawer(id) {
   el('drawer-summary').textContent = knowledge.summary;
   el('drawer-content').textContent = knowledge.content;
   el('drawer-meta').innerHTML = `
+    <span>Project: <strong>${escapeHtml(knowledge.project || 'general')}</strong></span>
     <span>Source: <strong>${escapeHtml(AGENT_LABELS[knowledge.source_agent] || knowledge.source_agent)}</strong></span>
     <span>Updated: ${new Date(knowledge.updated_at).toLocaleString()}</span>
   `;
@@ -272,6 +307,7 @@ function openModalForNew() {
   el('kf-title').value = '';
   el('kf-category-value').value = defaultCat?.name || 'architecture';
   el('kf-category-input').value = defaultCat?.display_name || 'Architecture';
+  el('kf-project').value = el('filter-project').value || 'general';
   el('kf-summary').value = '';
   el('kf-content').value = '';
   el('kf-tags').value = '';
@@ -287,6 +323,7 @@ function openModalForEdit(id) {
   el('kf-title').value = item.title;
   el('kf-category-value').value = item.category;
   el('kf-category-input').value = categoryDisplayName(item.category);
+  el('kf-project').value = item.project || 'general';
   el('kf-importance').value = item.importance;
   el('kf-summary').value = item.summary;
   el('kf-content').value = item.content;
@@ -485,6 +522,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   el('graph-reset').addEventListener('click', () => graph.resetView());
 
   el('global-search').addEventListener('input', renderFiltered);
+  el('filter-project').addEventListener('change', renderFiltered);
   el('filter-category').addEventListener('change', renderFiltered);
   el('filter-importance').addEventListener('change', renderFiltered);
 
@@ -588,6 +626,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const payload = {
       title: el('kf-title').value,
       category: matched ? matched.name : typedDisp || 'architecture',
+      project: el('kf-project').value.trim() || 'general',
       importance: el('kf-importance').value,
       summary: el('kf-summary').value,
       content: el('kf-content').value,

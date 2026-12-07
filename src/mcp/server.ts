@@ -134,6 +134,7 @@ server.tool(
     summary: z.string().min(5),
     content: z.string().min(10).describe('Full structured details, root cause, or decision rationale'),
     category: z.string().default('architecture'),
+    project: z.string().default('general').describe('Project or repository name (e.g. odoo-test, excel-partner, knowledge-mcp)'),
     importance: ImportanceEnum.default('high'),
     tags: z.array(z.string()).default([]),
     source_agent: SourceAgentEnum.default('claude'),
@@ -156,6 +157,7 @@ server.tool(
       summary: args.summary,
       content: args.content,
       category: args.category,
+      project: args.project,
       importance: args.importance,
       tags: args.tags,
       source_agent: args.source_agent,
@@ -199,6 +201,7 @@ server.tool(
   {
     query: z.string().optional(),
     category: z.string().optional(),
+    project: z.string().optional(),
     importance: ImportanceEnum.optional(),
     source_agent: SourceAgentEnum.optional(),
     limit: z.number().int().min(1).max(50).default(15)
@@ -289,6 +292,7 @@ server.tool(
     summary: z.string().optional(),
     content: z.string().optional(),
     category: z.string().optional(),
+    project: z.string().optional(),
     importance: ImportanceEnum.optional(),
     tags: z.array(z.string()).optional()
   },

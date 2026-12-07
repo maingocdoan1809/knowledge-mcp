@@ -116,6 +116,7 @@ export class KnowledgeStore implements IKnowledgeStore {
         summary TEXT NOT NULL,
         content TEXT NOT NULL,
         category TEXT NOT NULL,
+        project TEXT NOT NULL DEFAULT 'general',
         importance TEXT NOT NULL CHECK (importance IN ('critical','high','medium','low')),
         tags TEXT NOT NULL DEFAULT '[]',
         source_agent TEXT NOT NULL DEFAULT 'manual',
@@ -162,10 +163,14 @@ export class KnowledgeStore implements IKnowledgeStore {
       );
     `);
 
-    // Safe migration for existing DBs without display_name
+    // Safe migration for existing DBs without display_name / project
     const cols = this.db.prepare('PRAGMA table_info(categories)').all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === 'display_name')) {
       this.db.exec("ALTER TABLE categories ADD COLUMN display_name TEXT NOT NULL DEFAULT ''");
+    }
+    const kCols = this.db.prepare('PRAGMA table_info(knowledge)').all() as Array<{ name: string }>;
+    if (!kCols.some((c) => c.name === 'project')) {
+      this.db.exec("ALTER TABLE knowledge ADD COLUMN project TEXT NOT NULL DEFAULT 'general'");
     }
 
     const now = new Date().toISOString();
@@ -364,6 +369,7 @@ export class KnowledgeStore implements IKnowledgeStore {
       summary: String(row.summary),
       content: String(row.content),
       category: String(row.category),
+      project: row.project ? String(row.project) : 'general',
       importance: row.importance as ImportanceLevel,
       tags,
       source_agent: (row.source_agent as SourceAgent) || 'manual',
@@ -388,6 +394,7 @@ export class KnowledgeStore implements IKnowledgeStore {
     summary: string;
     content: string;
     category: string;
+    project?: string;
     importance: ImportanceLevel;
     tags?: string[];
     source_agent?: SourceAgent;
@@ -397,6 +404,7 @@ export class KnowledgeStore implements IKnowledgeStore {
     const id = randomUUID();
     const now = new Date().toISOString();
     const category = input.category.trim().toLowerCase() || 'architecture';
+    const project = (input.project || 'general').trim() || 'general';
     this.ensureCategoryExists(category);
 
     const tags = Array.from(new Set((input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)));
@@ -420,6 +428,7 @@ export class KnowledgeStore implements IKnowledgeStore {
       summary: input.summary.trim(),
       content: input.content.trim(),
       category,
+      project,
       importance: input.importance,
       tags,
       source_agent: input.source_agent ?? 'manual',
@@ -432,8 +441,8 @@ export class KnowledgeStore implements IKnowledgeStore {
     this.db
       .prepare(
         `INSERT INTO knowledge
-         (id, title, summary, content, category, importance, tags, source_agent, source_session, embedding, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         (id, title, summary, content, category, project, importance, tags, source_agent, source_session, embedding, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         item.id,
@@ -441,6 +450,7 @@ export class KnowledgeStore implements IKnowledgeStore {
         item.summary,
         item.content,
         item.category,
+        item.project,
         item.importance,
         JSON.stringify(item.tags),
         item.source_agent,
@@ -533,6 +543,7 @@ export class KnowledgeStore implements IKnowledgeStore {
       summary: string;
       content: string;
       category: string;
+      project: string;
       importance: ImportanceLevel;
       tags: string[];
     }>
@@ -547,6 +558,8 @@ export class KnowledgeStore implements IKnowledgeStore {
       content: patch.content !== undefined ? patch.content.trim() : existing.content,
       category:
         patch.category !== undefined ? patch.category.trim().toLowerCase() : existing.category,
+      project:
+        patch.project !== undefined ? patch.project.trim() || 'general' : existing.project,
       importance: patch.importance ?? existing.importance,
       tags:
         patch.tags !== undefined
@@ -576,7 +589,7 @@ export class KnowledgeStore implements IKnowledgeStore {
     this.db
       .prepare(
         `UPDATE knowledge
-         SET title = ?, summary = ?, content = ?, category = ?, importance = ?, tags = ?, embedding = ?, updated_at = ?
+         SET title = ?, summary = ?, content = ?, category = ?, project = ?, importance = ?, tags = ?, embedding = ?, updated_at = ?
          WHERE id = ?`
       )
       .run(
@@ -584,6 +597,7 @@ export class KnowledgeStore implements IKnowledgeStore {
         updated.summary,
         updated.content,
         updated.category,
+        updated.project,
         updated.importance,
         JSON.stringify(updated.tags),
         updated.embedding ? JSON.stringify(updated.embedding) : null,
@@ -608,6 +622,7 @@ export class KnowledgeStore implements IKnowledgeStore {
   async searchKnowledge(params: {
     query?: string;
     category?: string;
+    project?: string;
     importance?: ImportanceLevel;
     source_agent?: SourceAgent;
     limit?: number;
@@ -621,6 +636,10 @@ export class KnowledgeStore implements IKnowledgeStore {
     if (params.category) {
       whereClauses.push('k.category = ?');
       bindParams.push(params.category.trim().toLowerCase());
+    }
+    if (params.project) {
+      whereClauses.push('k.project = ?');
+      bindParams.push(params.project.trim());
     }
     if (params.importance) {
       whereClauses.push('k.importance = ?');
@@ -895,6 +914,17 @@ export class KnowledgeStore implements IKnowledgeStore {
       knowledge: snapshot.knowledge.length,
       links: snapshot.links.length
     };
+  }
+
+  listProjects(): Array<{ name: string; count: number }> {
+    return this.db
+      .prepare(
+        `SELECT project as name, COUNT(*) as count
+         FROM knowledge
+         GROUP BY project
+         ORDER BY project ASC`
+      )
+      .all() as unknown as Array<{ name: string; count: number }>;
   }
 
   // ---------------- MCP & Hook Logs ----------------

@@ -70,6 +70,7 @@ export class PostgresStore implements IKnowledgeStore {
         summary TEXT NOT NULL,
         content TEXT NOT NULL,
         category TEXT NOT NULL,
+        project TEXT NOT NULL DEFAULT 'general',
         importance TEXT NOT NULL CHECK (importance IN ('critical','high','medium','low')),
         tags JSONB NOT NULL DEFAULT '[]'::jsonb,
         source_agent TEXT NOT NULL DEFAULT 'manual',
@@ -78,6 +79,8 @@ export class PostgresStore implements IKnowledgeStore {
         created_at TIMESTAMPTZ NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL
       );
+
+      ALTER TABLE knowledge ADD COLUMN IF NOT EXISTS project TEXT NOT NULL DEFAULT 'general';
 
       CREATE INDEX IF NOT EXISTS idx_knowledge_fts
         ON knowledge USING GIN (
@@ -262,6 +265,7 @@ export class PostgresStore implements IKnowledgeStore {
       summary: String(row.summary),
       content: String(row.content),
       category: String(row.category),
+      project: row.project ? String(row.project) : 'general',
       importance: row.importance as ImportanceLevel,
       tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
       source_agent: (row.source_agent as SourceAgent) || 'manual',
@@ -277,6 +281,7 @@ export class PostgresStore implements IKnowledgeStore {
     summary: string;
     content: string;
     category: string;
+    project?: string;
     importance: ImportanceLevel;
     tags?: string[];
     source_agent?: SourceAgent;
@@ -287,6 +292,7 @@ export class PostgresStore implements IKnowledgeStore {
     const id = randomUUID();
     const now = new Date().toISOString();
     const category = slugifyCategory(input.category) || 'architecture';
+    const project = (input.project || 'general').trim() || 'general';
     await this.ensureCategoryExists(category);
 
     const tags = Array.from(new Set((input.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean)));
@@ -305,14 +311,15 @@ export class PostgresStore implements IKnowledgeStore {
 
     await this.pool.query(
       `INSERT INTO knowledge
-       (id, title, summary, content, category, importance, tags, source_agent, source_session, embedding, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10::jsonb,$11,$12)`,
+       (id, title, summary, content, category, project, importance, tags, source_agent, source_session, embedding, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11::jsonb,$12,$13)`,
       [
         id,
         input.title.trim(),
         input.summary.trim(),
         input.content.trim(),
         category,
+        project,
         input.importance,
         JSON.stringify(tags),
         input.source_agent ?? 'manual',
@@ -357,6 +364,7 @@ export class PostgresStore implements IKnowledgeStore {
       summary: string;
       content: string;
       category: string;
+      project: string;
       importance: ImportanceLevel;
       tags: string[];
     }>
@@ -374,6 +382,7 @@ export class PostgresStore implements IKnowledgeStore {
       summary: patch.summary !== undefined ? patch.summary.trim() : existing.summary,
       content: patch.content !== undefined ? patch.content.trim() : existing.content,
       category,
+      project: patch.project !== undefined ? patch.project.trim() || 'general' : existing.project,
       importance: patch.importance ?? existing.importance,
       tags:
         patch.tags !== undefined
@@ -384,13 +393,14 @@ export class PostgresStore implements IKnowledgeStore {
 
     await this.pool.query(
       `UPDATE knowledge
-       SET title = $1, summary = $2, content = $3, category = $4, importance = $5, tags = $6::jsonb, updated_at = $7
-       WHERE id = $8`,
+       SET title = $1, summary = $2, content = $3, category = $4, project = $5, importance = $6, tags = $7::jsonb, updated_at = $8
+       WHERE id = $9`,
       [
         updated.title,
         updated.summary,
         updated.content,
         updated.category,
+        updated.project,
         updated.importance,
         JSON.stringify(updated.tags),
         updated.updated_at,
@@ -410,6 +420,7 @@ export class PostgresStore implements IKnowledgeStore {
   async searchKnowledge(params: {
     query?: string;
     category?: string;
+    project?: string;
     importance?: ImportanceLevel;
     source_agent?: SourceAgent;
     limit?: number;
@@ -422,6 +433,10 @@ export class PostgresStore implements IKnowledgeStore {
     if (params.category) {
       values.push(slugifyCategory(params.category));
       clauses.push(`category = $${values.length}`);
+    }
+    if (params.project) {
+      values.push(params.project.trim());
+      clauses.push(`project = $${values.length}`);
     }
     if (params.importance) {
       values.push(params.importance);
@@ -620,6 +635,14 @@ export class PostgresStore implements IKnowledgeStore {
       knowledge: snapshot.knowledge.length,
       links: snapshot.links.length
     };
+  }
+
+  async listProjects(): Promise<Array<{ name: string; count: number }>> {
+    await this.init();
+    const { rows } = await this.pool.query(
+      'SELECT project AS name, COUNT(*)::int AS count FROM knowledge GROUP BY project ORDER BY project ASC'
+    );
+    return rows;
   }
 
   async logEvent(entry: Omit<McpLogEntry, 'id' | 'timestamp'>): Promise<void> {

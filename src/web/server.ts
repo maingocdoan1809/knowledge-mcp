@@ -133,10 +133,15 @@ export function createWebServer(initialStore: IKnowledgeStore): http.Server {
         return sendJson(res, 200, await store.getGraphData());
       }
 
+      if (pathname === '/api/projects' && req.method === 'GET') {
+        return sendJson(res, 200, await store.listProjects());
+      }
+
       if (pathname === '/api/knowledge' && req.method === 'GET') {
         const results = await store.searchKnowledge({
           query: url.searchParams.get('q') || undefined,
           category: url.searchParams.get('category') || undefined,
+          project: url.searchParams.get('project') || undefined,
           importance: (url.searchParams.get('importance') as ImportanceLevel) || undefined,
           source_agent: (url.searchParams.get('source_agent') as SourceAgent) || undefined,
           limit: Number(url.searchParams.get('limit') || 100)
@@ -155,6 +160,7 @@ export function createWebServer(initialStore: IKnowledgeStore): http.Server {
           summary: String(body.summary || ''),
           content: String(body.content || ''),
           category: String(body.category || 'architecture'),
+          project: body.project ? String(body.project) : 'general',
           importance: (body.importance as ImportanceLevel) || 'high',
           tags: Array.isArray(body.tags) ? body.tags.map(String) : [],
           source_agent: (body.source_agent as SourceAgent) || 'manual',
@@ -183,6 +189,7 @@ export function createWebServer(initialStore: IKnowledgeStore): http.Server {
             summary: body.summary !== undefined ? String(body.summary) : undefined,
             content: body.content !== undefined ? String(body.content) : undefined,
             category: body.category !== undefined ? String(body.category) : undefined,
+            project: body.project !== undefined ? String(body.project) : undefined,
             importance: body.importance as ImportanceLevel | undefined,
             tags: Array.isArray(body.tags) ? body.tags.map(String) : undefined
           });
