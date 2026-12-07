@@ -101,9 +101,36 @@ function installCopilot() {
   return { mcpPath, skillPath };
 }
 
+// 4. Antigravity (~/.gemini/config/mcp_config.json, ~/.agents/hooks.json, ~/.agents/skills)
+function installAntigravity() {
+  const mcpPath = path.join(HOME, '.gemini', 'config', 'mcp_config.json');
+  const cfg = readJsonSafe(mcpPath, { mcpServers: {} });
+  cfg.mcpServers = cfg.mcpServers || {};
+  cfg.mcpServers['knowledge-mcp'] = {
+    command: 'node',
+    args: [MCP_ENTRY]
+  };
+  backupAndWrite(mcpPath, JSON.stringify(cfg, null, 2));
+
+  const hooksPath = path.join(HOME, '.agents', 'hooks.json');
+  const hooks = readJsonSafe(hooksPath, {});
+  hooks['knowledge-capture'] = {
+    Stop: [
+      {
+        hooks: [{ type: 'command', command: `node "${HOOK_ENTRY}"`, timeout: 10 }]
+      }
+    ]
+  };
+  backupAndWrite(hooksPath, JSON.stringify(hooks, null, 2));
+
+  const skillPath = installSkill(path.join(HOME, '.agents', 'skills'));
+  return { mcpPath, hooksPath, skillPath };
+}
+
+const antigravity = installAntigravity();
 const claude = installClaude();
 const codex = installCodex();
 const copilot = installCopilot();
 
 console.log('Installed knowledge-mcp integrations:');
-console.log(JSON.stringify({ claude, codex, copilot }, null, 2));
+console.log(JSON.stringify({ antigravity, claude, codex, copilot }, null, 2));

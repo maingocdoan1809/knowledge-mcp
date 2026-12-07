@@ -14,7 +14,7 @@ const server = new McpServer({
 
 const ImportanceEnum = z.enum(['critical', 'high', 'medium', 'low']);
 const RelationEnum = z.enum(['relates_to', 'builds_on', 'contradicts', 'supersedes', 'part_of']);
-const SourceAgentEnum = z.enum(['claude', 'codex', 'copilot', 'manual']);
+const SourceAgentEnum = z.enum(['claude', 'codex', 'copilot', 'antigravity', 'manual']);
 
 server.tool(
   'get_capture_settings',

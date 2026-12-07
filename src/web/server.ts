@@ -37,11 +37,28 @@ function checkIntegrationsStatus() {
   const copilotMcp = readJson(path.join(home, '.copilot', 'mcp-config.json')) as {
     mcpServers?: Record<string, unknown>;
   };
+  const agyMcp = readJson(path.join(home, '.gemini', 'config', 'mcp_config.json')) as {
+    mcpServers?: Record<string, unknown>;
+  };
+  const agyHooks = readJson(path.join(home, '.agents', 'hooks.json')) as Record<
+    string,
+    { Stop?: Array<{ hooks?: Array<{ command?: string }> }> }
+  >;
+  const agyHook = Boolean(
+    agyHooks['knowledge-capture']?.Stop?.some((e) =>
+      e.hooks?.some((h) => typeof h.command === 'string' && h.command.includes('claude-stop-hook'))
+    )
+  );
 
   return {
     mcpBuilt: fs.existsSync(MCP_SERVER_DIST),
     mcpEntry: MCP_SERVER_DIST,
     clients: {
+      antigravity: {
+        mcp: Boolean(agyMcp.mcpServers?.['knowledge-mcp']),
+        hook: agyHook,
+        skill: fs.existsSync(path.join(home, '.agents', 'skills', 'knowledge-capture', 'SKILL.md'))
+      },
       claude: {
         mcp: Boolean(claudeJson.mcpServers?.['knowledge-mcp']),
         hook: claudeHook,

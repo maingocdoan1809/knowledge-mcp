@@ -126,6 +126,7 @@ const RELATION_LABELS = {
 };
 
 const AGENT_LABELS = {
+  antigravity: 'Antigravity',
   claude: 'Claude',
   codex: 'Codex',
   copilot: 'Copilot',
@@ -705,6 +706,12 @@ async function refreshMcpStatusAndLogs() {
         <div class="status-card-title"><span>MCP Server Build</span>${boolBadge(status.mcpBuilt, 'Ready', 'Not Built')}</div>
         <div class="status-kv"><span>Database</span><strong>${escapeHtml(status.dbProvider)}</strong></div>
         <div class="status-kv"><span>Vector Embed</span><strong>${status.embeddingEnabled ? 'Enabled' : 'FTS5 Only'}</strong></div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-title"><span>Antigravity</span>${boolBadge(c.antigravity?.mcp && c.antigravity?.hook, 'Active', 'Partial')}</div>
+        <div class="status-kv"><span>MCP Config</span><span>${c.antigravity?.mcp ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Stop Hook</span><span>${c.antigravity?.hook ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Skill</span><span>${c.antigravity?.skill ? 'OK' : 'Missing'}</span></div>
       </div>
       <div class="status-card">
         <div class="status-card-title"><span>Claude Code</span>${boolBadge(c.claude?.mcp && c.claude?.hook, 'Active', 'Partial')}</div>

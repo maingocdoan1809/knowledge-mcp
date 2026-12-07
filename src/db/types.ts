@@ -1,6 +1,6 @@
 export type ImportanceLevel = 'critical' | 'high' | 'medium' | 'low';
 export type RelationType = 'relates_to' | 'builds_on' | 'contradicts' | 'supersedes' | 'part_of';
-export type SourceAgent = 'claude' | 'codex' | 'copilot' | 'manual';
+export type SourceAgent = 'claude' | 'codex' | 'copilot' | 'antigravity' | 'manual';
 export type CaptureMode = 'ask' | 'auto' | 'off';
 export type DbProvider = 'sqlite' | 'postgres' | 'qdrant';
 export type EmbeddingProvider = 'none' | 'openai' | 'ollama' | 'custom';
