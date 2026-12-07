@@ -293,11 +293,11 @@
           <select id="link-target-select" class="select"></select>
           <div class="inline-form">
             <select id="link-relation-select" class="select">
-              <option value="relates_to">relates_to</option>
-              <option value="builds_on">builds_on</option>
-              <option value="part_of">part_of</option>
-              <option value="supersedes">supersedes</option>
-              <option value="contradicts">contradicts</option>
+              <option value="relates_to">Relates To</option>
+              <option value="builds_on">Builds On</option>
+              <option value="part_of">Part Of</option>
+              <option value="supersedes">Supersedes</option>
+              <option value="contradicts">Contradicts</option>
             </select>
             <button class="btn btn-secondary" type="submit">Link</button>
           </div>
@@ -327,6 +327,7 @@
           <div class="field">
             <span class="field-label">Category</span>
             <div class="m2o" id="cat-m2o">
+              <input id="kf-category-value" type="hidden" />
               <div class="m2o-input-wrap">
                 <input id="kf-category-input" class="input m2o-input" type="text" autocomplete="off" placeholder="Search or create category..." required />
                 <button id="kf-category-edit" class="m2o-action-btn" type="button" title="Quick edit category" aria-label="Quick edit category">✎</button>
@@ -374,8 +375,8 @@
       <form id="cat-edit-form" class="stack">
         <input id="ce-id" type="hidden" />
         <label class="field">
-          <span class="field-label">Name</span>
-          <input id="ce-name" class="input" type="text" required placeholder="e.g. security" />
+          <span class="field-label">Display Name</span>
+          <input id="ce-display-name" class="input" type="text" required placeholder="e.g. Security & Auth" />
         </label>
         <label class="field">
           <span class="field-label">Description</span>

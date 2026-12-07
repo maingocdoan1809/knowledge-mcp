@@ -38,14 +38,35 @@ export const DEFAULT_SETTINGS: AppSettings = {
   webPort: 3777
 };
 
-const DEFAULT_CATEGORIES: Array<{ name: string; description: string; color_token: string }> = [
-  { name: 'architecture', description: 'System architecture & structural decisions', color_token: 'primary' },
-  { name: 'decision', description: 'Key technical or product trade-offs', color_token: 'accent' },
-  { name: 'bugfix', description: 'Root causes & non-obvious bug resolutions', color_token: 'danger' },
-  { name: 'pattern', description: 'Reusable patterns, conventions, idioms', color_token: 'success' },
-  { name: 'workflow', description: 'Build, deploy, CI/CD, and dev workflows', color_token: 'warning' },
-  { name: 'domain', description: 'Business rules & domain invariants', color_token: 'accent' },
-  { name: 'tooling', description: 'MCP, CLI, IDE, and environment setup', color_token: 'muted' }
+function toDisplayName(slug: string): string {
+  return slug
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function slugifyCategory(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\p{L}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+const DEFAULT_CATEGORIES: Array<{
+  name: string;
+  display_name: string;
+  description: string;
+  color_token: string;
+}> = [
+  { name: 'architecture', display_name: 'Architecture', description: 'System architecture & structural decisions', color_token: 'primary' },
+  { name: 'decision', display_name: 'Decision', description: 'Key technical or product trade-offs', color_token: 'accent' },
+  { name: 'bugfix', display_name: 'Bug Fix', description: 'Root causes & non-obvious bug resolutions', color_token: 'danger' },
+  { name: 'pattern', display_name: 'Reusable Pattern', description: 'Reusable patterns, conventions, idioms', color_token: 'success' },
+  { name: 'workflow', display_name: 'Workflow', description: 'Build, deploy, CI/CD, and dev workflows', color_token: 'warning' },
+  { name: 'domain', display_name: 'Domain Rule', description: 'Business rules & domain invariants', color_token: 'accent' },
+  { name: 'tooling', display_name: 'Tooling', description: 'MCP, CLI, IDE, and environment setup', color_token: 'muted' }
 ];
 
 const IMPORTANCE_RANK: Record<ImportanceLevel, number> = {
@@ -81,6 +102,7 @@ export class KnowledgeStore {
       CREATE TABLE IF NOT EXISTS categories (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL DEFAULT '',
         description TEXT NOT NULL DEFAULT '',
         color_token TEXT NOT NULL DEFAULT 'accent',
         created_at TEXT NOT NULL
@@ -127,14 +149,29 @@ export class KnowledgeStore {
       );
     `);
 
+    // Safe migration for existing DBs without display_name
+    const cols = this.db.prepare('PRAGMA table_info(categories)').all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === 'display_name')) {
+      this.db.exec("ALTER TABLE categories ADD COLUMN display_name TEXT NOT NULL DEFAULT ''");
+    }
+
     const now = new Date().toISOString();
     const catCount = this.db.prepare('SELECT COUNT(*) as c FROM categories').get() as { c: number };
     if (catCount.c === 0) {
       const insertCat = this.db.prepare(
-        'INSERT INTO categories (id, name, description, color_token, created_at) VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO categories (id, name, display_name, description, color_token, created_at) VALUES (?, ?, ?, ?, ?, ?)'
       );
       for (const cat of DEFAULT_CATEGORIES) {
-        insertCat.run(randomUUID(), cat.name, cat.description, cat.color_token, now);
+        insertCat.run(randomUUID(), cat.name, cat.display_name, cat.description, cat.color_token, now);
+      }
+    } else {
+      const defaultDisplay = new Map(DEFAULT_CATEGORIES.map((c) => [c.name, c.display_name]));
+      const emptyRows = this.db
+        .prepare("SELECT id, name FROM categories WHERE display_name = '' OR display_name IS NULL")
+        .all() as Array<{ id: string; name: string }>;
+      const upd = this.db.prepare('UPDATE categories SET display_name = ? WHERE id = ?');
+      for (const r of emptyRows) {
+        upd.run(defaultDisplay.get(r.name) ?? toDisplayName(r.name), r.id);
       }
     }
 
@@ -189,24 +226,35 @@ export class KnowledgeStore {
          FROM categories c
          LEFT JOIN knowledge k ON k.category = c.name
          GROUP BY c.id
-         ORDER BY c.name ASC`
+         ORDER BY COALESCE(NULLIF(c.display_name, ''), c.name) ASC`
       )
       .all() as unknown as CategoryItem[];
-    return rows;
+    return rows.map((r) => ({
+      ...r,
+      display_name: r.display_name || toDisplayName(r.name)
+    }));
   }
 
-  createCategory(input: { name: string; description?: string; color_token?: string }): CategoryItem {
+  createCategory(input: {
+    name: string;
+    display_name?: string;
+    description?: string;
+    color_token?: string;
+  }): CategoryItem {
     const id = randomUUID();
     const now = new Date().toISOString();
-    const name = input.name.trim().toLowerCase();
+    const rawDisplay = (input.display_name || input.name).trim();
+    const name = slugifyCategory(input.name) || slugifyCategory(rawDisplay) || 'general';
+    const display_name = rawDisplay || toDisplayName(name);
     this.db
       .prepare(
-        'INSERT INTO categories (id, name, description, color_token, created_at) VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO categories (id, name, display_name, description, color_token, created_at) VALUES (?, ?, ?, ?, ?, ?)'
       )
-      .run(id, name, input.description?.trim() ?? '', input.color_token ?? 'accent', now);
+      .run(id, name, display_name, input.description?.trim() ?? '', input.color_token ?? 'accent', now);
     return {
       id,
       name,
+      display_name,
       description: input.description?.trim() ?? '',
       color_token: input.color_token ?? 'accent',
       created_at: now,
@@ -221,25 +269,33 @@ export class KnowledgeStore {
 
   updateCategory(
     id: string,
-    patch: Partial<{ name: string; description: string; color_token: string }>
+    patch: Partial<{ name: string; display_name: string; description: string; color_token: string }>
   ): CategoryItem | null {
     const existing = this.db
       .prepare('SELECT * FROM categories WHERE id = ?')
       .get(id) as CategoryItem | undefined;
     if (!existing) return null;
 
+    const nextDisplay =
+      patch.display_name !== undefined && patch.display_name.trim()
+        ? patch.display_name.trim()
+        : existing.display_name || toDisplayName(existing.name);
     const nextName =
       patch.name !== undefined && patch.name.trim()
-        ? patch.name.trim().toLowerCase()
-        : existing.name;
+        ? slugifyCategory(patch.name)
+        : patch.display_name !== undefined && patch.display_name.trim()
+          ? slugifyCategory(patch.display_name)
+          : existing.name;
     const nextDesc =
       patch.description !== undefined ? patch.description.trim() : existing.description;
     const nextColor =
       patch.color_token !== undefined ? patch.color_token : existing.color_token;
 
     this.db
-      .prepare('UPDATE categories SET name = ?, description = ?, color_token = ? WHERE id = ?')
-      .run(nextName, nextDesc, nextColor, id);
+      .prepare(
+        'UPDATE categories SET name = ?, display_name = ?, description = ?, color_token = ? WHERE id = ?'
+      )
+      .run(nextName, nextDisplay, nextDesc, nextColor, id);
 
     if (nextName !== existing.name) {
       this.db
@@ -251,7 +307,15 @@ export class KnowledgeStore {
     }
 
     const updated = this.listCategories().find((c) => c.id === id);
-    return updated ?? { ...existing, name: nextName, description: nextDesc, color_token: nextColor };
+    return (
+      updated ?? {
+        ...existing,
+        name: nextName,
+        display_name: nextDisplay,
+        description: nextDesc,
+        color_token: nextColor
+      }
+    );
   }
 
   private ensureCategoryExists(name: string): void {

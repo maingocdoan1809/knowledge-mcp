@@ -33,6 +33,7 @@ export interface KnowledgeLink {
 export interface CategoryItem {
   id: string;
   name: string;
+  display_name: string;
   description: string;
   color_token: string;
   created_at: string;

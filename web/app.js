@@ -94,6 +94,38 @@ function renderFiltered() {
   renderExplorerTable(filtered);
 }
 
+const IMPORTANCE_LABELS = {
+  critical: 'Critical',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low'
+};
+
+const RELATION_LABELS = {
+  relates_to: 'Relates To',
+  builds_on: 'Builds On',
+  part_of: 'Part Of',
+  supersedes: 'Supersedes',
+  contradicts: 'Contradicts'
+};
+
+const AGENT_LABELS = {
+  claude: 'Claude',
+  codex: 'Codex',
+  copilot: 'Copilot',
+  manual: 'Manual'
+};
+
+function categoryDisplayName(name) {
+  const found = state.categories.find((c) => c.name === name);
+  if (found?.display_name) return found.display_name;
+  return String(name || '')
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 function populateCategorySelects() {
   const filterSel = el('filter-category');
   const prevFilter = filterSel.value;
@@ -101,7 +133,7 @@ function populateCategorySelects() {
   for (const c of state.categories) {
     const opt = document.createElement('option');
     opt.value = c.name;
-    opt.textContent = `${c.name} (${c.count ?? 0})`;
+    opt.textContent = `${c.display_name || categoryDisplayName(c.name)} (${c.count ?? 0})`;
     filterSel.appendChild(opt);
   }
   filterSel.value = prevFilter;
@@ -119,9 +151,9 @@ function renderExplorerTable(items) {
         <div class="row-title" data-open="${item.id}">${escapeHtml(item.title)}</div>
         <div class="row-summary">${escapeHtml(item.summary)}</div>
       </td>
-      <td><span class="badge">${escapeHtml(item.category)}</span></td>
-      <td><span class="badge badge-${item.importance}">${item.importance}</span></td>
-      <td class="muted">${escapeHtml(item.source_agent)}</td>
+      <td><span class="badge">${escapeHtml(categoryDisplayName(item.category))}</span></td>
+      <td><span class="badge badge-${item.importance}">${IMPORTANCE_LABELS[item.importance] || item.importance}</span></td>
+      <td class="muted">${escapeHtml(AGENT_LABELS[item.source_agent] || item.source_agent)}</td>
       <td class="muted tabular">${new Date(item.updated_at).toLocaleDateString()}</td>
       <td class="col-actions">
         <button class="btn btn-secondary" type="button" data-edit="${item.id}">Edit</button>
@@ -144,13 +176,13 @@ async function openDrawer(id) {
   graph.selectedId = id;
   const { knowledge, links } = await api(`/api/knowledge/${encodeURIComponent(id)}`);
 
-  el('drawer-badge').textContent = `${knowledge.category} • ${knowledge.importance}`;
+  el('drawer-badge').textContent = `${categoryDisplayName(knowledge.category)} • ${IMPORTANCE_LABELS[knowledge.importance] || knowledge.importance}`;
   el('drawer-badge').className = `badge badge-${knowledge.importance}`;
   el('drawer-title').textContent = knowledge.title;
   el('drawer-summary').textContent = knowledge.summary;
   el('drawer-content').textContent = knowledge.content;
   el('drawer-meta').innerHTML = `
-    <span>Source: <strong>${escapeHtml(knowledge.source_agent)}</strong></span>
+    <span>Source: <strong>${escapeHtml(AGENT_LABELS[knowledge.source_agent] || knowledge.source_agent)}</strong></span>
     <span>Updated: ${new Date(knowledge.updated_at).toLocaleString()}</span>
   `;
 
@@ -176,7 +208,7 @@ async function openDrawer(id) {
       row.className = 'link-item';
       row.innerHTML = `
         <div>
-          <span class="muted">${escapeHtml(l.relation)}</span>
+          <span class="muted">${escapeHtml(RELATION_LABELS[l.relation] || l.relation)}</span>
           <div class="link-item-title" data-jump="${otherId}">${escapeHtml(other?.title || otherId)}</div>
         </div>
         <button class="btn btn-danger" type="button" data-unlink="${l.id}">Unlink</button>
@@ -217,10 +249,12 @@ function closeDrawer() {
 
 // Create / Edit Modal
 function openModalForNew() {
+  const defaultCat = state.categories[0];
   el('modal-heading').textContent = 'New Knowledge';
   el('kf-id').value = '';
   el('kf-title').value = '';
-  el('kf-category-input').value = state.categories[0]?.name || 'architecture';
+  el('kf-category-value').value = defaultCat?.name || 'architecture';
+  el('kf-category-input').value = defaultCat?.display_name || 'Architecture';
   el('kf-summary').value = '';
   el('kf-content').value = '';
   el('kf-tags').value = '';
@@ -234,7 +268,8 @@ function openModalForEdit(id) {
   el('modal-heading').textContent = 'Edit Knowledge';
   el('kf-id').value = item.id;
   el('kf-title').value = item.title;
-  el('kf-category-input').value = item.category;
+  el('kf-category-value').value = item.category;
+  el('kf-category-input').value = categoryDisplayName(item.category);
   el('kf-importance').value = item.importance;
   el('kf-summary').value = item.summary;
   el('kf-content').value = item.content;
@@ -248,22 +283,28 @@ function closeModal() {
 }
 
 // Odoo-style Many2one Category Picker & Quick-Edit Modal
-function renderCategoryDropdown(queryText = '') {
+function renderCategoryDropdown(queryText = '', showAll = false) {
   const dropdown = el('kf-category-dropdown');
-  const q = queryText.trim().toLowerCase();
-  const matches = state.categories.filter(
-    (c) => c.name.includes(q) || (c.description || '').toLowerCase().includes(q)
+  const q = showAll ? '' : queryText.trim().toLowerCase();
+  const currentKey = el('kf-category-value').value;
+  const matches = state.categories.filter((c) => {
+    if (!q) return true;
+    const disp = (c.display_name || categoryDisplayName(c.name)).toLowerCase();
+    return disp.includes(q) || c.name.includes(q) || (c.description || '').toLowerCase().includes(q);
+  });
+  const exactExists = state.categories.some(
+    (c) => (c.display_name || '').toLowerCase() === q || c.name === q
   );
-  const exactExists = state.categories.some((c) => c.name === q);
 
   dropdown.innerHTML = '';
   for (const c of matches) {
+    const disp = c.display_name || categoryDisplayName(c.name);
     const row = document.createElement('div');
     row.className = 'm2o-item';
-    if (c.name === q) row.classList.add('is-selected');
+    if (c.name === currentKey) row.classList.add('is-selected');
     row.innerHTML = `
       <div class="m2o-item-main">
-        <span>${escapeHtml(c.name)} <span class="muted">(${c.count ?? 0})</span></span>
+        <span>${escapeHtml(disp)} <span class="muted">(${c.count ?? 0})</span></span>
         ${c.description ? `<span class="m2o-item-desc">${escapeHtml(c.description)}</span>` : ''}
       </div>
       <button type="button" class="m2o-action-btn" style="position:static" title="Quick edit" data-m2o-edit="${c.id}">✎</button>
@@ -271,7 +312,8 @@ function renderCategoryDropdown(queryText = '') {
     row.addEventListener('mousedown', (e) => {
       if (e.target.closest('[data-m2o-edit]')) return;
       e.preventDefault();
-      el('kf-category-input').value = c.name;
+      el('kf-category-value').value = c.name;
+      el('kf-category-input').value = disp;
       dropdown.classList.add('hidden');
     });
     row.querySelector('[data-m2o-edit]').addEventListener('mousedown', (e) => {
@@ -283,29 +325,31 @@ function renderCategoryDropdown(queryText = '') {
     dropdown.appendChild(row);
   }
 
-  if (q && !exactExists) {
+  const typedRaw = queryText.trim();
+  if (!showAll && typedRaw && !exactExists) {
     const quickCreate = document.createElement('div');
     quickCreate.className = 'm2o-item m2o-create';
-    quickCreate.textContent = `+ Create "${q}"`;
+    quickCreate.textContent = `+ Create "${typedRaw}"`;
     quickCreate.addEventListener('mousedown', async (e) => {
       e.preventDefault();
       const created = await api('/api/categories', {
         method: 'POST',
-        body: JSON.stringify({ name: q })
+        body: JSON.stringify({ name: typedRaw, display_name: typedRaw })
       });
       await refreshAll();
-      el('kf-category-input').value = created.name;
+      el('kf-category-value').value = created.name;
+      el('kf-category-input').value = created.display_name || typedRaw;
       dropdown.classList.add('hidden');
     });
     dropdown.appendChild(quickCreate);
 
     const createAndEdit = document.createElement('div');
     createAndEdit.className = 'm2o-item m2o-create';
-    createAndEdit.textContent = `Create & Edit "${q}"...`;
+    createAndEdit.textContent = `Create & Edit "${typedRaw}"...`;
     createAndEdit.addEventListener('mousedown', (e) => {
       e.preventDefault();
       dropdown.classList.add('hidden');
-      openCategoryModal({ id: '', name: q, description: '', color_token: 'accent' });
+      openCategoryModal({ id: '', name: typedRaw, display_name: typedRaw, description: '', color_token: 'accent' });
     });
     dropdown.appendChild(createAndEdit);
   }
@@ -316,7 +360,7 @@ function renderCategoryDropdown(queryText = '') {
 function openCategoryModal(cat) {
   el('cat-modal-heading').textContent = cat?.id ? 'Quick Edit Category' : 'Create Category';
   el('ce-id').value = cat?.id || '';
-  el('ce-name').value = cat?.name || '';
+  el('ce-display-name').value = cat?.display_name || (cat?.name ? categoryDisplayName(cat.name) : '');
   el('ce-description').value = cat?.description || '';
   el('ce-color').value = cat?.color_token || 'accent';
   el('cat-modal-backdrop').classList.remove('hidden');
@@ -378,7 +422,7 @@ function renderCategoriesList() {
     const chip = document.createElement('span');
     chip.className = 'chip';
     chip.innerHTML = `
-      <span style="cursor:pointer" title="${escapeHtml(c.description || 'Click to quick edit')}" data-edit-cat="${c.id}">${escapeHtml(c.name)} (${c.count ?? 0})</span>
+      <span style="cursor:pointer" title="${escapeHtml(c.description || 'Click to quick edit')}" data-edit-cat="${c.id}">${escapeHtml(c.display_name || categoryDisplayName(c.name))} (${c.count ?? 0})</span>
       <button type="button" title="Delete category" data-del-cat="${c.id}">×</button>
     `;
     list.appendChild(chip);
@@ -458,16 +502,19 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
 
   const catInput = el('kf-category-input');
-  catInput.addEventListener('focus', () => renderCategoryDropdown(catInput.value));
-  catInput.addEventListener('input', () => renderCategoryDropdown(catInput.value));
+  catInput.addEventListener('focus', () => renderCategoryDropdown(catInput.value, true));
+  catInput.addEventListener('input', () => renderCategoryDropdown(catInput.value, false));
   catInput.addEventListener('blur', () => {
     setTimeout(() => el('kf-category-dropdown').classList.add('hidden'), 150);
   });
 
   el('kf-category-edit').addEventListener('click', () => {
-    const currentName = catInput.value.trim().toLowerCase();
-    const existing = state.categories.find((c) => c.name === currentName);
-    openCategoryModal(existing || { id: '', name: currentName, description: '', color_token: 'accent' });
+    const currentKey = el('kf-category-value').value;
+    const typed = catInput.value.trim();
+    const existing =
+      state.categories.find((c) => c.name === currentKey) ||
+      state.categories.find((c) => (c.display_name || '').toLowerCase() === typed.toLowerCase());
+    openCategoryModal(existing || { id: '', name: typed, display_name: typed, description: '', color_token: 'accent' });
   });
 
   el('cat-modal-close').addEventListener('click', closeCategoryModal);
@@ -475,8 +522,10 @@ window.addEventListener('DOMContentLoaded', async () => {
   el('cat-edit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const catId = el('ce-id').value;
+    const displayName = el('ce-display-name').value.trim();
     const payload = {
-      name: el('ce-name').value.trim().toLowerCase(),
+      name: displayName,
+      display_name: displayName,
       description: el('ce-description').value.trim(),
       color_token: el('ce-color').value
     };
@@ -492,16 +541,23 @@ window.addEventListener('DOMContentLoaded', async () => {
     closeCategoryModal();
     await refreshAll();
     if (saved?.name) {
-      el('kf-category-input').value = saved.name;
+      el('kf-category-value').value = saved.name;
+      el('kf-category-input').value = saved.display_name || categoryDisplayName(saved.name);
     }
   });
 
   el('knowledge-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = el('kf-id').value;
+    const typedDisp = el('kf-category-input').value.trim();
+    const matched = state.categories.find(
+      (c) =>
+        c.name === el('kf-category-value').value &&
+        (c.display_name || '').toLowerCase() === typedDisp.toLowerCase()
+    ) || state.categories.find((c) => (c.display_name || '').toLowerCase() === typedDisp.toLowerCase());
     const payload = {
       title: el('kf-title').value,
-      category: el('kf-category-input').value.trim().toLowerCase() || 'architecture',
+      category: matched ? matched.name : typedDisp || 'architecture',
       importance: el('kf-importance').value,
       summary: el('kf-summary').value,
       content: el('kf-content').value,

@@ -153,7 +153,8 @@ export function createWebServer(store: KnowledgeStore): http.Server {
       if (pathname === '/api/categories' && req.method === 'POST') {
         const body = await readBody(req);
         const cat = store.createCategory({
-          name: String(body.name || ''),
+          name: String(body.name || body.display_name || ''),
+          display_name: body.display_name ? String(body.display_name) : undefined,
           description: body.description ? String(body.description) : '',
           color_token: body.color_token ? String(body.color_token) : 'accent'
         });
@@ -167,6 +168,7 @@ export function createWebServer(store: KnowledgeStore): http.Server {
           const body = await readBody(req);
           const updated = store.updateCategory(catId, {
             name: body.name !== undefined ? String(body.name) : undefined,
+            display_name: body.display_name !== undefined ? String(body.display_name) : undefined,
             description: body.description !== undefined ? String(body.description) : undefined,
             color_token: body.color_token !== undefined ? String(body.color_token) : undefined
           });
