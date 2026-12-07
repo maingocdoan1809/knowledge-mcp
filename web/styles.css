@@ -1,6 +1,7 @@
 /* Minimal Tonal UI — Midnight Violet (dark) & Porcelain (light) */
 :root,
 [data-theme="midnight-violet"] {
+  color-scheme: dark;
   --bg: #0E1015;
   --surface: #181B22;
   --elevated: #232733;
@@ -20,6 +21,7 @@
 }
 
 [data-theme="porcelain"] {
+  color-scheme: light;
   --bg: #F7F8FA;
   --surface: #FFFFFF;
   --elevated: #EDF0F4;
@@ -55,6 +57,38 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Global theme-matched scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--elevated) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--elevated);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--border);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .tabular {
