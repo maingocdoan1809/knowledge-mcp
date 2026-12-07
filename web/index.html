@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="midnight-violet">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge MCP — Neural Knowledge Graph</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="5" r="2.5"></circle>
+            <circle cx="5" cy="18" r="2.5"></circle>
+            <circle cx="19" cy="18" r="2.5"></circle>
+            <line x1="10.7" y1="7.2" x2="6.3" y2="15.8"></line>
+            <line x1="13.3" y1="7.2" x2="17.7" y2="15.8"></line>
+            <line x1="7.5" y1="18" x2="16.5" y2="18"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Knowledge MCP</div>
+          <div class="brand-sub">Milestone Graph</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-btn is-active" data-view="graph" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="8" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.6 7.5 15.2 8M7.5 8.6l3.3 7M16.4 10.6l-3 5.2"/></svg>
+          <span>Knowledge Graph</span>
+        </button>
+        <button class="nav-btn" data-view="explorer" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Knowledge List</span>
+        </button>
+        <button class="nav-btn" data-view="settings" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings &amp; DB</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-stats">
+        <div class="stat-row">
+          <span class="muted">Nodes</span>
+          <strong id="stat-nodes" class="tabular">0</strong>
+        </div>
+        <div class="stat-row">
+          <span class="muted">Links</span>
+          <strong id="stat-links" class="tabular">0</strong>
+        </div>
+        <div class="stat-row">
+          <span class="muted">Capture</span>
+          <strong id="stat-mode">ask</strong>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="theme-toggle" class="btn btn-secondary btn-full" type="button">
+          Switch to Light
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-filters">
+          <input id="global-search" class="input search-input" type="search" placeholder="Search knowledge, tags, root causes..." aria-label="Search knowledge" />
+          <select id="filter-category" class="select" aria-label="Filter by category">
+            <option value="">All Categories</option>
+          </select>
+          <select id="filter-importance" class="select" aria-label="Filter by importance">
+            <option value="">All Levels</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-new-knowledge" class="btn btn-primary" type="button">+ New Knowledge</button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: NEURAL KNOWLEDGE GRAPH -->
+      <section id="view-graph" class="view is-active" aria-label="Knowledge Graph View">
+        <div class="graph-container">
+          <canvas id="knowledge-canvas"></canvas>
+          <div class="graph-controls" aria-label="Graph Controls">
+            <button id="graph-zoom-in" class="btn btn-secondary btn-icon" type="button" title="Zoom In">+</button>
+            <button id="graph-zoom-out" class="btn btn-secondary btn-icon" type="button" title="Zoom Out">-</button>
+            <button id="graph-reset" class="btn btn-secondary" type="button">Reset View</button>
+          </div>
+          <div class="graph-legend" id="graph-legend">
+            <span class="legend-item"><i class="dot dot-critical"></i> Critical</span>
+            <span class="legend-item"><i class="dot dot-high"></i> High</span>
+            <span class="legend-item"><i class="dot dot-medium"></i> Medium</span>
+            <span class="legend-item"><i class="dot dot-low"></i> Low</span>
+          </div>
+          <div id="graph-empty" class="empty-state hidden">
+            <p class="empty-title">No milestone knowledge yet</p>
+            <p class="muted">Create your first knowledge node or run a session with Claude, Codex, or Copilot.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: KNOWLEDGE LIST EXPLORER -->
+      <section id="view-explorer" class="view" aria-label="Knowledge List View">
+        <div class="panel">
+          <div class="panel-header">
+            <h1 class="section-title">Milestone Knowledge</h1>
+            <span id="explorer-count" class="muted tabular">0 items</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Title &amp; Summary</th>
+                  <th>Category</th>
+                  <th>Level</th>
+                  <th>Source</th>
+                  <th>Updated</th>
+                  <th class="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="knowledge-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SETTINGS & DATABASE -->
+      <section id="view-settings" class="view" aria-label="Settings and Database Configuration">
+        <div class="settings-grid">
+          <form id="settings-form" class="panel stack">
+            <div class="panel-header">
+              <h1 class="section-title">Capture &amp; Hook Policy</h1>
+              <span class="muted">Applies to Claude, Codex &amp; Copilot</span>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Session-End Capture Mode</span>
+                <select id="set-captureMode" class="select">
+                  <option value="ask">Ask User (AI evaluates &amp; asks before saving)</option>
+                  <option value="auto">Auto Save (AI evaluates &amp; saves automatically)</option>
+                  <option value="off">Off (Disable session-end capture)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Minimum Milestone Importance</span>
+                <select id="set-minImportance" class="select">
+                  <option value="critical">Critical only (Major breakthroughs)</option>
+                  <option value="high">High &amp; Critical (Recommended)</option>
+                  <option value="medium">Medium &amp; above</option>
+                  <option value="low">All levels</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="checkbox-field">
+              <input id="set-autoLinkOnSave" type="checkbox" />
+              <span>Auto-link semantically similar nodes when saving (requires embeddings)</span>
+            </label>
+
+            <hr class="divider" />
+
+            <div class="panel-header">
+              <h2 class="section-title">Database Connection</h2>
+              <button id="btn-test-db" class="btn btn-secondary" type="button">Test DB Connection</button>
+            </div>
+
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Storage Provider</span>
+                <select id="set-dbProvider" class="select">
+                  <option value="sqlite">SQLite + FTS5 (Local zero-config)</option>
+                  <option value="postgres">PostgreSQL (pgvector)</option>
+                  <option value="qdrant">Qdrant Vector DB (+ SQLite metadata)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">SQLite File Path</span>
+                <input id="set-sqlitePath" class="input" type="text" placeholder="~/.knowledge-mcp/knowledge.db" />
+              </label>
+            </div>
+
+            <div id="postgres-fields" class="field-row hidden">
+              <label class="field field-full">
+                <span class="field-label">PostgreSQL Connection URL</span>
+                <input id="set-postgresUrl" class="input" type="text" placeholder="postgresql://user:pass@127.0.0.1:5432/knowledge" />
+              </label>
+            </div>
+
+            <div id="qdrant-fields" class="field-row hidden">
+              <label class="field">
+                <span class="field-label">Qdrant URL</span>
+                <input id="set-qdrantUrl" class="input" type="text" placeholder="http://127.0.0.1:6333" />
+              </label>
+              <label class="field">
+                <span class="field-label">Qdrant Collection</span>
+                <input id="set-qdrantCollection" class="input" type="text" placeholder="knowledge_mcp" />
+              </label>
+              <label class="field">
+                <span class="field-label">Qdrant API Key (optional)</span>
+                <input id="set-qdrantApiKey" class="input" type="password" placeholder="Optional" />
+              </label>
+            </div>
+
+            <div id="db-test-status" class="status-banner hidden"></div>
+
+            <hr class="divider" />
+
+            <div class="panel-header">
+              <h2 class="section-title">Vector Embedding (Optional)</h2>
+              <button id="btn-test-embed" class="btn btn-secondary" type="button">Test Embedding</button>
+            </div>
+
+            <label class="checkbox-field">
+              <input id="set-embeddingEnabled" type="checkbox" />
+              <span>Enable Vector Embeddings for semantic search (off = fast SQLite FTS5 only)</span>
+            </label>
+
+            <div id="embed-fields" class="stack hidden">
+              <div class="field-row">
+                <label class="field">
+                  <span class="field-label">Embedding Provider</span>
+                  <select id="set-embeddingProvider" class="select">
+                    <option value="none">None</option>
+                    <option value="ollama">Ollama (Local)</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="custom">OpenAI-Compatible Endpoint</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Embedding Model</span>
+                  <input id="set-embeddingModel" class="input" type="text" placeholder="text-embedding-3-small / nomic-embed-text" />
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field-label">Endpoint URL</span>
+                  <input id="set-embeddingEndpoint" class="input" type="text" placeholder="https://api.openai.com/v1 or http://127.0.0.1:11434" />
+                </label>
+                <label class="field">
+                  <span class="field-label">API Key (optional for Ollama)</span>
+                  <input id="set-embeddingApiKey" class="input" type="password" placeholder="sk-..." />
+                </label>
+              </div>
+            </div>
+
+            <div id="embed-test-status" class="status-banner hidden"></div>
+
+            <div class="form-actions">
+              <button class="btn btn-primary" type="submit">Save Settings</button>
+            </div>
+          </form>
+
+          <div class="panel stack">
+            <h2 class="section-title">Categories</h2>
+            <form id="category-form" class="inline-form">
+              <input id="new-cat-name" class="input" type="text" placeholder="Category name (e.g. security)" required />
+              <button class="btn btn-secondary" type="submit">Add</button>
+            </form>
+            <div id="category-list" class="chip-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- DETAIL / LINK DRAWER -->
+    <aside id="detail-drawer" class="drawer hidden" aria-label="Knowledge Details">
+      <div class="drawer-header">
+        <span id="drawer-badge" class="badge">category</span>
+        <button id="drawer-close" class="btn btn-secondary btn-icon" type="button" aria-label="Close">×</button>
+      </div>
+      <div class="drawer-body">
+        <h2 id="drawer-title" class="drawer-title"></h2>
+        <p id="drawer-summary" class="drawer-summary"></p>
+        <div class="drawer-meta" id="drawer-meta"></div>
+        <div class="drawer-content" id="drawer-content"></div>
+        <div id="drawer-tags" class="chip-list"></div>
+
+        <hr class="divider" />
+        <div class="panel-header">
+          <h3 class="subsection-title">Linked Knowledge</h3>
+        </div>
+        <div id="drawer-links" class="link-list"></div>
+
+        <form id="add-link-form" class="stack-sm">
+          <select id="link-target-select" class="select"></select>
+          <div class="inline-form">
+            <select id="link-relation-select" class="select">
+              <option value="relates_to">relates_to</option>
+              <option value="builds_on">builds_on</option>
+              <option value="part_of">part_of</option>
+              <option value="supersedes">supersedes</option>
+              <option value="contradicts">contradicts</option>
+            </select>
+            <button class="btn btn-secondary" type="submit">Link</button>
+          </div>
+        </form>
+      </div>
+      <div class="drawer-footer">
+        <button id="drawer-edit" class="btn btn-secondary" type="button">Edit</button>
+        <button id="drawer-delete" class="btn btn-danger" type="button">Delete</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- CREATE / EDIT MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
+    <div class="modal panel">
+      <div class="panel-header">
+        <h2 id="modal-heading" class="section-title">New Knowledge</h2>
+        <button id="modal-close" class="btn btn-secondary btn-icon" type="button" aria-label="Close">×</button>
+      </div>
+      <form id="knowledge-form" class="stack">
+        <input id="kf-id" type="hidden" />
+        <label class="field">
+          <span class="field-label">Title</span>
+          <input id="kf-title" class="input" type="text" required placeholder="e.g., Use WAL mode in node:sqlite for concurrent MCP + Web access" />
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span class="field-label">Category</span>
+            <select id="kf-category" class="select"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Importance</span>
+            <select id="kf-importance" class="select">
+              <option value="critical">Critical</option>
+              <option value="high" selected>High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Summary (1-2 sentences)</span>
+          <input id="kf-summary" class="input" type="text" required placeholder="Why this matters..." />
+        </label>
+        <label class="field">
+          <span class="field-label">Detailed Content</span>
+          <textarea id="kf-content" class="textarea" rows="5" required placeholder="Root cause, architectural decision, trade-offs, or reusable pattern..."></textarea>
+        </label>
+        <label class="field">
+          <span class="field-label">Tags (comma-separated)</span>
+          <input id="kf-tags" class="input" type="text" placeholder="sqlite, mcp, concurrency" />
+        </label>
+        <div class="form-actions">
+          <button id="modal-cancel" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Knowledge</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/graph.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
