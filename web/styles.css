@@ -669,6 +669,42 @@ body {
   color: var(--danger);
 }
 
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.status-card {
+  background: var(--elevated);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.status-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.status-kv {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dot-ok { background: var(--success); }
+.dot-err { background: var(--danger); }
+.dot-ask { background: var(--warning); }
+.dot-auto { background: var(--primary); }
+.dot-skip { background: var(--muted); }
+
 /* Drawer */
 .drawer {
   width: 380px;

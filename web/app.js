@@ -62,6 +62,8 @@ function initNavigation() {
       document.querySelectorAll('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${view}`));
       if (view === 'graph') {
         graph.resize();
+      } else if (view === 'mcp') {
+        refreshMcpStatusAndLogs();
       }
     });
   });
@@ -666,5 +668,91 @@ window.addEventListener('DOMContentLoaded', async () => {
     await refreshAll();
   });
 
+  el('btn-mcp-refresh').addEventListener('click', refreshMcpStatusAndLogs);
+  el('btn-mcp-selftest').addEventListener('click', async () => {
+    const res = await api('/api/mcp/self-test', { method: 'POST' });
+    showBanner(el('mcp-selftest-banner'), res.ok, res.message);
+    await refreshMcpStatusAndLogs();
+  });
+  el('btn-clear-logs').addEventListener('click', async () => {
+    if (!window.confirm('Clear all MCP & Hook logs?')) return;
+    await api('/api/mcp/logs', { method: 'DELETE' });
+    await refreshMcpStatusAndLogs();
+    showToast('MCP logs cleared');
+  });
+
+  setInterval(() => {
+    if (state.activeView === 'mcp' && el('mcp-autorefresh')?.checked) {
+      refreshMcpStatusAndLogs();
+    }
+  }, 5000);
+
   await refreshAll();
+  await refreshMcpStatusAndLogs();
 });
+
+async function refreshMcpStatusAndLogs() {
+  try {
+    const [status, logs] = await Promise.all([api('/api/mcp/status'), api('/api/mcp/logs?limit=100')]);
+    el('mcp-db-summary').textContent = `Provider: ${status.dbProvider} • Mode: ${status.captureMode} (min: ${status.minImportance}) • Entry: ${status.mcpEntry}`;
+
+    const boolBadge = (ok, yes = 'Installed', no = 'Missing') =>
+      `<span class="badge"><i class="dot ${ok ? 'dot-ok' : 'dot-err'}" aria-hidden="true"></i>${ok ? yes : no}</span>`;
+
+    const c = status.clients || {};
+    el('mcp-status-grid').innerHTML = `
+      <div class="status-card">
+        <div class="status-card-title"><span>MCP Server Build</span>${boolBadge(status.mcpBuilt, 'Ready', 'Not Built')}</div>
+        <div class="status-kv"><span>Database</span><strong>${escapeHtml(status.dbProvider)}</strong></div>
+        <div class="status-kv"><span>Vector Embed</span><strong>${status.embeddingEnabled ? 'Enabled' : 'FTS5 Only'}</strong></div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-title"><span>Claude Code</span>${boolBadge(c.claude?.mcp && c.claude?.hook, 'Active', 'Partial')}</div>
+        <div class="status-kv"><span>MCP Config</span><span>${c.claude?.mcp ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Stop Hook</span><span>${c.claude?.hook ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Skill</span><span>${c.claude?.skill ? 'OK' : 'Missing'}</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-title"><span>Codex</span>${boolBadge(c.codex?.mcp, 'Active', 'Missing')}</div>
+        <div class="status-kv"><span>MCP Config</span><span>${c.codex?.mcp ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Skill</span><span>${c.codex?.skill ? 'OK' : 'Missing'}</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-card-title"><span>Copilot</span>${boolBadge(c.copilot?.mcp, 'Active', 'Missing')}</div>
+        <div class="status-kv"><span>MCP Config</span><span>${c.copilot?.mcp ? 'OK' : 'Missing'}</span></div>
+        <div class="status-kv"><span>Skill</span><span>${c.copilot?.skill ? 'OK' : 'Missing'}</span></div>
+      </div>
+    `;
+
+    const tbody = el('mcp-logs-tbody');
+    tbody.innerHTML = '';
+    if (!logs.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted">No MCP or Hook activity logged yet. Click "Run MCP Self-Test" or run a session with Claude/Codex/Copilot.</td></tr>';
+      return;
+    }
+    for (const l of logs) {
+      const dotCls =
+        l.status === 'error'
+          ? 'dot-err'
+          : l.status === 'ask'
+            ? 'dot-ask'
+            : l.status === 'auto'
+              ? 'dot-auto'
+              : l.status === 'skip'
+                ? 'dot-skip'
+                : 'dot-ok';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="muted tabular">${new Date(l.timestamp).toLocaleTimeString()}</td>
+        <td>${escapeHtml(l.source)} / ${escapeHtml(l.agent)}</td>
+        <td><strong>${escapeHtml(l.tool_name)}</strong></td>
+        <td><span class="badge"><i class="dot ${dotCls}" aria-hidden="true"></i>${escapeHtml(l.status)}</span></td>
+        <td>${escapeHtml(l.summary)}</td>
+        <td class="col-actions muted tabular">${l.duration_ms} ms</td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    console.error('Failed to refresh MCP status/logs:', err);
+  }
+}

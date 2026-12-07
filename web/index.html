@@ -39,6 +39,10 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings &amp; DB</span>
         </button>
+        <button class="nav-btn" data-view="mcp" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>MCP Status &amp; Logs</span>
+        </button>
       </nav>
 
       <div class="sidebar-stats">
@@ -318,6 +322,54 @@
               <button class="btn btn-secondary" type="submit">Add</button>
             </form>
             <div id="category-list" class="chip-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: MCP STATUS & LOGS -->
+      <section id="view-mcp" class="view" aria-label="MCP Status and Logs">
+        <div class="stack">
+          <div class="panel stack">
+            <div class="panel-header">
+              <div>
+                <h1 class="section-title">MCP Integration Status</h1>
+                <span id="mcp-db-summary" class="muted">Checking...</span>
+              </div>
+              <div class="inline-form">
+                <button id="btn-mcp-selftest" class="btn btn-primary" type="button">Run MCP Self-Test</button>
+                <button id="btn-mcp-refresh" class="btn btn-secondary" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="mcp-selftest-banner" class="status-banner hidden"></div>
+            <div id="mcp-status-grid" class="status-grid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="section-title">MCP &amp; Hook Activity Logs</h2>
+              <div class="inline-form" style="align-items:center">
+                <label class="checkbox-field" style="font-size:13px">
+                  <input id="mcp-autorefresh" type="checkbox" checked />
+                  <span>Auto-refresh (5s)</span>
+                </label>
+                <button id="btn-clear-logs" class="btn btn-danger" type="button">Clear Logs</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Source</th>
+                    <th>Tool / Hook</th>
+                    <th>Status</th>
+                    <th>Summary</th>
+                    <th class="col-actions">Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="mcp-logs-tbody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

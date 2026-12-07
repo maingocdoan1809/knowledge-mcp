@@ -68,3 +68,14 @@ export interface GraphData {
   edges: KnowledgeLink[];
   categories: CategoryItem[];
 }
+
+export interface McpLogEntry {
+  id: string;
+  timestamp: string;
+  source: 'mcp' | 'hook' | 'system';
+  agent: string;
+  tool_name: string;
+  status: 'ok' | 'skip' | 'ask' | 'auto' | 'error';
+  summary: string;
+  duration_ms: number;
+}

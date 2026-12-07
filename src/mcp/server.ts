@@ -55,6 +55,7 @@ server.tool(
     reasoning: z.string().describe('Why this is a breakthrough/milestone rather than routine chatter')
   },
   async ({ candidate_title, candidate_summary, candidate_category, candidate_importance, reasoning }) => {
+    const t0 = Date.now();
     const settings = await store.getSettings();
     const meetsThreshold = importanceMeetsThreshold(candidate_importance, settings.minImportance);
 
@@ -81,6 +82,15 @@ server.tool(
       instruction =
         'Capture mode is ASK. Ask the user concisely if they want to save this milestone knowledge (mention title, category, importance). Only call save_knowledge if they confirm.';
     }
+
+    await store.logEvent({
+      source: 'mcp',
+      agent: 'mcp-client',
+      tool_name: 'evaluate_session_knowledge',
+      status: action === 'ask_user' ? 'ask' : action === 'auto_save' ? 'auto' : 'skip',
+      summary: `${candidate_title} [${candidate_category}/${candidate_importance}] -> ${action}`,
+      duration_ms: Date.now() - t0
+    });
 
     return {
       content: [
@@ -140,6 +150,7 @@ server.tool(
       .optional()
   },
   async (args) => {
+    const t0 = Date.now();
     const item = await store.createKnowledge({
       title: args.title,
       summary: args.summary,
@@ -153,6 +164,14 @@ server.tool(
     });
 
     const links = await store.getLinksForNode(item.id);
+    await store.logEvent({
+      source: 'mcp',
+      agent: args.source_agent,
+      tool_name: 'save_knowledge',
+      status: 'ok',
+      summary: `Saved "${item.title}" (${item.category}/${item.importance}, ${links.length} links)`,
+      duration_ms: Date.now() - t0
+    });
     const { embedding: _drop, ...safeItem } = item;
 
     return {
@@ -185,7 +204,16 @@ server.tool(
     limit: z.number().int().min(1).max(50).default(15)
   },
   async (args) => {
+    const t0 = Date.now();
     const results = await store.searchKnowledge(args);
+    await store.logEvent({
+      source: 'mcp',
+      agent: args.source_agent ?? 'mcp-client',
+      tool_name: 'search_knowledge',
+      status: 'ok',
+      summary: `Query "${args.query || '*'}" -> ${results.length} hits`,
+      duration_ms: Date.now() - t0
+    });
     return {
       content: [
         {

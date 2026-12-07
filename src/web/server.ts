@@ -2,6 +2,8 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createActiveStore, writeBootstrapConfig } from '../db/factory.js';
 import { migrateDatabase, type IKnowledgeStore } from '../db/repository.js';
@@ -10,6 +12,52 @@ import type { AppSettings, DbProvider, ImportanceLevel, SourceAgent } from '../d
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '../../web');
+const MCP_SERVER_DIST = path.resolve(__dirname, '../../dist/mcp/server.js');
+
+function checkIntegrationsStatus() {
+  const home = os.homedir();
+  const readJson = (p: string): Record<string, unknown> => {
+    try {
+      return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf-8')) : {};
+    } catch {
+      return {};
+    }
+  };
+  const claudeJson = readJson(path.join(home, '.claude.json')) as { mcpServers?: Record<string, unknown> };
+  const claudeSettings = readJson(path.join(home, '.claude', 'settings.json')) as {
+    hooks?: { Stop?: Array<{ hooks?: Array<{ command?: string }> }> };
+  };
+  const claudeHook = Boolean(
+    claudeSettings.hooks?.Stop?.some((e) =>
+      e.hooks?.some((h) => typeof h.command === 'string' && h.command.includes('claude-stop-hook'))
+    )
+  );
+  const codexTomlPath = path.join(home, '.codex', 'config.toml');
+  const codexToml = fs.existsSync(codexTomlPath) ? fs.readFileSync(codexTomlPath, 'utf-8') : '';
+  const copilotMcp = readJson(path.join(home, '.copilot', 'mcp-config.json')) as {
+    mcpServers?: Record<string, unknown>;
+  };
+
+  return {
+    mcpBuilt: fs.existsSync(MCP_SERVER_DIST),
+    mcpEntry: MCP_SERVER_DIST,
+    clients: {
+      claude: {
+        mcp: Boolean(claudeJson.mcpServers?.['knowledge-mcp']),
+        hook: claudeHook,
+        skill: fs.existsSync(path.join(home, '.claude', 'skills', 'knowledge-capture', 'SKILL.md'))
+      },
+      codex: {
+        mcp: codexToml.includes('[mcp_servers.knowledge-mcp]'),
+        skill: fs.existsSync(path.join(home, '.codex', 'skills', 'knowledge-capture', 'SKILL.md'))
+      },
+      copilot: {
+        mcp: Boolean(copilotMcp.mcpServers?.['knowledge-mcp']),
+        skill: fs.existsSync(path.join(home, '.copilot', 'skills', 'knowledge-capture', 'SKILL.md'))
+      }
+    }
+  };
+}
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -263,6 +311,118 @@ export function createWebServer(initialStore: IKnowledgeStore): http.Server {
             ok: false,
             message: err instanceof Error ? err.message : String(err)
           });
+        }
+      }
+
+      if (pathname === '/api/mcp/status' && req.method === 'GET') {
+        const settings = await store.getSettings();
+        const integrations = checkIntegrationsStatus();
+        return sendJson(res, 200, {
+          ok: integrations.mcpBuilt,
+          dbProvider: settings.dbProvider,
+          dbPath: store.dbPath,
+          captureMode: settings.captureMode,
+          minImportance: settings.minImportance,
+          embeddingEnabled: settings.embeddingEnabled,
+          ...integrations
+        });
+      }
+
+      if (pathname === '/api/mcp/logs' && req.method === 'GET') {
+        const limit = Number(url.searchParams.get('limit') || 100);
+        return sendJson(res, 200, await store.listLogs(limit));
+      }
+
+      if (pathname === '/api/mcp/logs' && req.method === 'DELETE') {
+        await store.clearLogs();
+        return sendJson(res, 200, { cleared: true });
+      }
+
+      if (pathname === '/api/mcp/self-test' && req.method === 'POST') {
+        const t0 = Date.now();
+        if (!fs.existsSync(MCP_SERVER_DIST)) {
+          return sendJson(res, 200, {
+            ok: false,
+            message: 'dist/mcp/server.js not found. Run npm run build first.'
+          });
+        }
+        try {
+          const tools = await new Promise<string[]>((resolve, reject) => {
+            const child = spawn('node', [MCP_SERVER_DIST], {
+              stdio: ['pipe', 'pipe', 'pipe']
+            });
+            let buf = '';
+            const timer = setTimeout(() => {
+              child.kill();
+              reject(new Error('MCP self-test timeout'));
+            }, 4000);
+
+            child.stdout.on('data', (chunk) => {
+              buf += chunk.toString('utf-8');
+              const lines = buf.split('\n');
+              buf = lines.pop() || '';
+              for (const line of lines) {
+                if (!line.trim()) continue;
+                try {
+                  const msg = JSON.parse(line);
+                  if (msg.id === 2 && msg.result?.tools) {
+                    clearTimeout(timer);
+                    child.kill();
+                    resolve(msg.result.tools.map((t: { name: string }) => t.name));
+                  }
+                } catch {
+                  // ignore partial
+                }
+              }
+            });
+            child.on('error', (err) => {
+              clearTimeout(timer);
+              reject(err);
+            });
+            child.stdin.write(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'initialize',
+                params: {
+                  protocolVersion: '2024-11-05',
+                  capabilities: {},
+                  clientInfo: { name: 'web-self-test', version: '1.0.0' }
+                }
+              }) + '\n'
+            );
+            setTimeout(() => {
+              child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+              child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) + '\n');
+            }, 250);
+          });
+          const duration_ms = Date.now() - t0;
+          await store.logEvent({
+            source: 'system',
+            agent: 'web-ui',
+            tool_name: 'mcp_self_test',
+            status: 'ok',
+            summary: `MCP stdio handshake OK (${tools.length} tools ready)`,
+            duration_ms
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            toolsCount: tools.length,
+            tools,
+            duration_ms,
+            message: `MCP stdio handshake OK — ${tools.length} tools in ${duration_ms}ms`
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          await store.logEvent({
+            source: 'system',
+            agent: 'web-ui',
+            tool_name: 'mcp_self_test',
+            status: 'error',
+            summary: msg,
+            duration_ms: Date.now() - t0
+          });
+          return sendJson(res, 200, { ok: false, message: msg });
         }
       }
 

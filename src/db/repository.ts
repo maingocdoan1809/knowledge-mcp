@@ -6,6 +6,7 @@ import type {
   KnowledgeItem,
   KnowledgeLink,
   KnowledgeSearchResult,
+  McpLogEntry,
   RelationType,
   SourceAgent
 } from './types.js';
@@ -91,6 +92,11 @@ export interface IKnowledgeStore {
   testDbConnection(candidate: Partial<AppSettings>): Promise<{ ok: boolean; message: string }>;
   exportSnapshot(): MaybePromise<ExportSnapshot>;
   importSnapshot(snapshot: ExportSnapshot): MaybePromise<{ categories: number; knowledge: number; links: number }>;
+
+  // MCP & Hook Logs
+  logEvent(entry: Omit<McpLogEntry, 'id' | 'timestamp'>): MaybePromise<void>;
+  listLogs(limit?: number): MaybePromise<McpLogEntry[]>;
+  clearLogs(): MaybePromise<void>;
 }
 
 export async function migrateDatabase(

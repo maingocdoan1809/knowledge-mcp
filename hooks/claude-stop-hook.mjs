@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { KnowledgeStore } from '../dist/db/store.js';
+import { createActiveStore } from '../dist/db/factory.js';
 
 async function main() {
+  const start = Date.now();
   let raw = '';
   for await (const chunk of process.stdin) {
     raw += chunk;
@@ -19,13 +20,31 @@ async function main() {
     process.exit(0);
   }
 
-  const store = new KnowledgeStore();
-  const settings = store.getSettings();
-  store.close();
+  const store = await createActiveStore();
+  const settings = await store.getSettings();
 
   if (settings.captureMode === 'off') {
+    await store.logEvent({
+      source: 'hook',
+      agent: 'claude',
+      tool_name: 'claude_stop_hook',
+      status: 'skip',
+      summary: 'Capture mode is OFF; skipped session-end check.',
+      duration_ms: Date.now() - start
+    });
+    await store.close();
     process.exit(0);
   }
+
+  await store.logEvent({
+    source: 'hook',
+    agent: 'claude',
+    tool_name: 'claude_stop_hook',
+    status: 'ok',
+    summary: `Injected session-end check (mode=${settings.captureMode}, min=${settings.minImportance}).`,
+    duration_ms: Date.now() - start
+  });
+  await store.close();
 
   // Emit non-blocking contextual instruction for Claude Code
   const output = {

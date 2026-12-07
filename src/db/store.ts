@@ -13,6 +13,7 @@ import type {
   KnowledgeItem,
   KnowledgeLink,
   KnowledgeSearchResult,
+  McpLogEntry,
   RelationType,
   SourceAgent
 } from './types.js';
@@ -138,6 +139,17 @@ export class KnowledgeStore implements IKnowledgeStore {
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS mcp_logs (
+        id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        source TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0
       );
 
       CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
@@ -883,5 +895,38 @@ export class KnowledgeStore implements IKnowledgeStore {
       knowledge: snapshot.knowledge.length,
       links: snapshot.links.length
     };
+  }
+
+  // ---------------- MCP & Hook Logs ----------------
+
+  logEvent(entry: Omit<McpLogEntry, 'id' | 'timestamp'>): void {
+    const id = randomUUID();
+    const timestamp = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO mcp_logs (id, timestamp, source, agent, tool_name, status, summary, duration_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, timestamp, entry.source, entry.agent, entry.tool_name, entry.status, entry.summary, Math.round(entry.duration_ms || 0));
+
+    // Keep latest 500 entries
+    this.db
+      .prepare(
+        `DELETE FROM mcp_logs WHERE id NOT IN (
+           SELECT id FROM mcp_logs ORDER BY timestamp DESC LIMIT 500
+         )`
+      )
+      .run();
+  }
+
+  listLogs(limit = 100): McpLogEntry[] {
+    const safeLimit = Math.min(Math.max(limit, 1), 500);
+    return this.db
+      .prepare('SELECT * FROM mcp_logs ORDER BY timestamp DESC LIMIT ?')
+      .all(safeLimit) as unknown as McpLogEntry[];
+  }
+
+  clearLogs(): void {
+    this.db.prepare('DELETE FROM mcp_logs').run();
   }
 }

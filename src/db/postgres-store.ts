@@ -8,6 +8,7 @@ import type {
   KnowledgeItem,
   KnowledgeLink,
   KnowledgeSearchResult,
+  McpLogEntry,
   RelationType,
   SourceAgent
 } from './types.js';
@@ -97,6 +98,17 @@ export class PostgresStore implements IKnowledgeStore {
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
         value JSONB NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS mcp_logs (
+        id TEXT PRIMARY KEY,
+        timestamp TIMESTAMPTZ NOT NULL,
+        source TEXT NOT NULL,
+        agent TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0
       );
     `);
 
@@ -608,5 +620,28 @@ export class PostgresStore implements IKnowledgeStore {
       knowledge: snapshot.knowledge.length,
       links: snapshot.links.length
     };
+  }
+
+  async logEvent(entry: Omit<McpLogEntry, 'id' | 'timestamp'>): Promise<void> {
+    await this.init();
+    const id = randomUUID();
+    const timestamp = new Date().toISOString();
+    await this.pool.query(
+      `INSERT INTO mcp_logs (id, timestamp, source, agent, tool_name, status, summary, duration_ms)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, timestamp, entry.source, entry.agent, entry.tool_name, entry.status, entry.summary, Math.round(entry.duration_ms || 0)]
+    );
+  }
+
+  async listLogs(limit = 100): Promise<McpLogEntry[]> {
+    await this.init();
+    const safeLimit = Math.min(Math.max(limit, 1), 500);
+    const { rows } = await this.pool.query('SELECT * FROM mcp_logs ORDER BY timestamp DESC LIMIT $1', [safeLimit]);
+    return rows.map((r) => ({ ...r, timestamp: new Date(r.timestamp).toISOString() }));
+  }
+
+  async clearLogs(): Promise<void> {
+    await this.init();
+    await this.pool.query('DELETE FROM mcp_logs');
   }
 }
