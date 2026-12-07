@@ -1,12 +1,17 @@
 ---
 name: knowledge-capture
-description: "Evaluate and capture milestone knowledge (architectural decisions, root-cause bugfixes, reusable patterns) at the end of a session using knowledge-mcp."
+description: "Recall project milestone knowledge at session start (Progressive Disclosure) and capture breakthroughs at session end using knowledge-mcp."
 ---
-# Milestone Knowledge Capture
+# Milestone Knowledge Recall & Capture
 
-Use `knowledge-mcp` to preserve **high-signal, breakthrough knowledge** across sessions — never routine chatter.
+Use `knowledge-mcp` to preserve and recall **high-signal, breakthrough knowledge** across sessions — never routine chatter.
 
-## 1. What Counts as Milestone Knowledge (Quality Gate)
+## 1. Session Start (Progressive Disclosure)
+- On clients with native `SessionStart` hooks (Claude Code, Antigravity), top Critical/High items for the current project are injected automatically.
+- On clients without native hooks (Codex, Copilot), call `get_project_briefing(project="<workspace_folder_name>")` once at the start of a substantive task.
+- Only call `get_knowledge_detail(id)` if a listed item is directly relevant to the current task.
+
+## 2. What Counts as Milestone Knowledge (Quality Gate)
 **DO evaluate & capture:**
 - **Architecture / Decision:** Significant design choices, trade-offs, schema or API contracts.
 - **Root-Cause Bugfix:** Non-obvious bugs, race conditions, environment traps, and their exact fix.
@@ -17,17 +22,10 @@ Use `knowledge-mcp` to preserve **high-signal, breakthrough knowledge** across s
 - Routine edits, formatting, typo fixes, or straightforward Q&A.
 - Temporary debugging steps or unverified guesses.
 
-## 2. Session-End Evaluation Protocol
+## 3. Session-End Evaluation Protocol
 When wrapping up a substantive task or session where a genuine breakthrough occurred:
-1. Call `evaluate_session_knowledge` with:
-   - `candidate_title`: concise title
-   - `candidate_summary`: 1-2 sentence takeaway
-   - `candidate_category`: `architecture` | `decision` | `bugfix` | `pattern` | `workflow` | `domain` | `tooling`
-   - `candidate_importance`: `critical` | `high` | `medium` | `low`
-   - `reasoning`: why this is a milestone
+1. Call `evaluate_session_knowledge` with `candidate_title`, `candidate_summary`, `candidate_category`, `candidate_importance`, and `reasoning`.
 2. Follow the returned `action`:
    - `skip`: Do nothing and do not interrupt the user.
-   - `ask_user`: Ask the user in 1 concise sentence whether to save this knowledge (mentioning title, category, importance). Call `save_knowledge` only if they confirm.
-   - `auto_save`: Call `save_knowledge` immediately (linking `existing_related_nodes` if relevant) and briefly inform the user.
-
-If no breakthrough occurred in the session, do nothing.
+   - `ask_user`: Ask the user in 1 concise sentence whether to save this knowledge. Call `save_knowledge` (with `project`) only if they confirm.
+   - `auto_save`: Call `save_knowledge` immediately (with `project` and `related_ids` if relevant) and briefly inform the user.

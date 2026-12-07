@@ -45,6 +45,49 @@ server.tool(
 );
 
 server.tool(
+  'get_project_briefing',
+  'Progressive Disclosure (Layer 1): Get a lightweight index of top Critical/High milestone knowledge for a project (with token estimates). Ideal at session start for clients without native hooks.',
+  {
+    project: z.string().default('general').describe('Project or workspace folder name'),
+    limit: z.number().int().min(1).max(20).default(8)
+  },
+  async ({ project, limit }) => {
+    const t0 = Date.now();
+    const items = await store.searchKnowledge({ project, limit: limit * 2 });
+    const prioritized = items
+      .filter((k) => k.importance === 'critical' || k.importance === 'high')
+      .slice(0, limit);
+
+    const briefing = prioritized.map((k) => ({
+      id: k.id,
+      title: k.title,
+      summary: k.summary,
+      category: k.category,
+      importance: k.importance,
+      token_estimate: Math.max(20, Math.ceil((k.title.length + k.summary.length + k.content.length) / 4))
+    }));
+
+    await store.logEvent({
+      source: 'mcp',
+      agent: 'mcp-client',
+      tool_name: 'get_project_briefing',
+      status: briefing.length > 0 ? 'ok' : 'skip',
+      summary: `Briefing for "${project}" -> ${briefing.length} items`,
+      duration_ms: Date.now() - t0
+    });
+
+    return {
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({ project, count: briefing.length, items: briefing }, null, 2)
+        }
+      ]
+    };
+  }
+);
+
+server.tool(
   'evaluate_session_knowledge',
   'Evaluate whether a session milestone or breakthrough is worth saving, check for duplicates/related nodes, and return whether to skip, ask the user, or auto-save.',
   {
@@ -222,7 +265,10 @@ server.tool(
         {
           type: 'text',
           text: JSON.stringify(
-            results.map(({ embedding: _drop, ...rest }) => rest),
+            results.map(({ embedding: _drop, ...rest }) => ({
+              ...rest,
+              token_estimate: Math.max(20, Math.ceil((rest.title.length + rest.summary.length + rest.content.length) / 4))
+            })),
             null,
             2
           )

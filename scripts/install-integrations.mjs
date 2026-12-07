@@ -10,7 +10,26 @@ const HOME = os.homedir();
 
 const MCP_ENTRY = path.join(ROOT, 'dist', 'mcp', 'server.js');
 const HOOK_ENTRY = path.join(ROOT, 'hooks', 'claude-stop-hook.mjs');
+const START_HOOK_ENTRY = path.join(ROOT, 'hooks', 'session-start-hook.mjs');
 const SKILL_SRC = path.join(ROOT, 'skills', 'knowledge-capture', 'SKILL.md');
+
+const GLOBAL_INSTRUCTION_BLOCK = `<!-- knowledge-mcp:start -->
+## Milestone Knowledge Recall & Capture (knowledge-mcp)
+- **Session Start:** At the start of a substantive task, call \`get_project_briefing\` once with the current workspace folder name as \`project\` to recall Critical/High project rules.
+- **Session End:** Only if the session produced a genuine milestone (architecture decision, root-cause bugfix, or reusable pattern), call \`evaluate_session_knowledge\` and follow its returned action (\`ask_user\`, \`auto_save\`, or \`skip\`).
+<!-- knowledge-mcp:end -->`;
+
+function upsertInstructionBlock(filePath) {
+  let content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+  const regex = /<!-- knowledge-mcp:start -->[\s\S]*?<!-- knowledge-mcp:end -->/m;
+  if (regex.test(content)) {
+    content = content.replace(regex, GLOBAL_INSTRUCTION_BLOCK);
+  } else {
+    content = (content.trimEnd() ? content.trimEnd() + '\n\n' : '') + GLOBAL_INSTRUCTION_BLOCK + '\n';
+  }
+  backupAndWrite(filePath, content);
+  return filePath;
+}
 
 function backupAndWrite(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -62,6 +81,18 @@ function installClaude() {
       hooks: [{ type: 'command', command: hookCmd }]
     });
   }
+  settings.hooks.SessionStart = settings.hooks.SessionStart || [];
+  const startHookCmd = `node "${START_HOOK_ENTRY}"`;
+  const alreadyHasStartHook = settings.hooks.SessionStart.some(
+    (entry) =>
+      Array.isArray(entry.hooks) &&
+      entry.hooks.some((h) => typeof h.command === 'string' && h.command.includes('session-start-hook.mjs'))
+  );
+  if (!alreadyHasStartHook) {
+    settings.hooks.SessionStart.push({
+      hooks: [{ type: 'command', command: startHookCmd }]
+    });
+  }
   backupAndWrite(settingsPath, JSON.stringify(settings, null, 2));
 
   const skillPath = installSkill(path.join(HOME, '.claude', 'skills'));
@@ -81,7 +112,8 @@ function installCodex() {
   }
 
   const skillPath = installSkill(path.join(HOME, '.codex', 'skills'));
-  return { tomlPath, skillPath };
+  const agentsMdPath = upsertInstructionBlock(path.join(HOME, '.codex', 'AGENTS.md'));
+  return { tomlPath, skillPath, agentsMdPath };
 }
 
 // 3. Copilot (~/.copilot/mcp-config.json, ~/.copilot/skills)
@@ -98,7 +130,8 @@ function installCopilot() {
   backupAndWrite(mcpPath, JSON.stringify(cfg, null, 2));
 
   const skillPath = installSkill(path.join(HOME, '.copilot', 'skills'));
-  return { mcpPath, skillPath };
+  const instructionsPath = upsertInstructionBlock(path.join(HOME, '.copilot', 'copilot-instructions.md'));
+  return { mcpPath, skillPath, instructionsPath };
 }
 
 // 4. Antigravity (~/.gemini/config/mcp_config.json, ~/.agents/hooks.json, ~/.agents/skills)
@@ -115,6 +148,11 @@ function installAntigravity() {
   const hooksPath = path.join(HOME, '.agents', 'hooks.json');
   const hooks = readJsonSafe(hooksPath, {});
   hooks['knowledge-capture'] = {
+    SessionStart: [
+      {
+        hooks: [{ type: 'command', command: `node "${START_HOOK_ENTRY}"`, timeout: 10 }]
+      }
+    ],
     Stop: [
       {
         hooks: [{ type: 'command', command: `node "${HOOK_ENTRY}"`, timeout: 10 }]
