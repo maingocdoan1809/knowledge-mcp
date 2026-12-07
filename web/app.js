@@ -22,14 +22,23 @@ async function api(path, options = {}) {
   return res.json();
 }
 
-// Theme toggle (Midnight Violet <-> Porcelain)
+// Theme toggle (Midnight Violet <-> Porcelain, honoring system preference)
 function initTheme() {
-  const saved = localStorage.getItem('kmcp-theme') || 'midnight-violet';
+  const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches;
+  const saved = localStorage.getItem('kmcp-theme') || (prefersLight ? 'porcelain' : 'midnight-violet');
   applyTheme(saved);
   el('theme-toggle').addEventListener('click', () => {
     const current = document.documentElement.getAttribute('data-theme');
     applyTheme(current === 'midnight-violet' ? 'porcelain' : 'midnight-violet');
   });
+}
+
+function showToast(message) {
+  const toast = el('toast');
+  toast.textContent = message;
+  toast.classList.remove('hidden');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toast.classList.add('hidden'), 2600);
 }
 
 function applyTheme(theme) {
@@ -44,7 +53,12 @@ function initNavigation() {
     btn.addEventListener('click', () => {
       const view = btn.dataset.view;
       state.activeView = view;
-      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        if (active) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
       document.querySelectorAll('.view').forEach((v) => v.classList.toggle('is-active', v.id === `view-${view}`));
       if (view === 'graph') {
         graph.resize();
@@ -151,8 +165,8 @@ function renderExplorerTable(items) {
         <div class="row-title" data-open="${item.id}">${escapeHtml(item.title)}</div>
         <div class="row-summary">${escapeHtml(item.summary)}</div>
       </td>
-      <td><span class="badge">${escapeHtml(categoryDisplayName(item.category))}</span></td>
-      <td><span class="badge badge-${item.importance}">${IMPORTANCE_LABELS[item.importance] || item.importance}</span></td>
+      <td>${escapeHtml(categoryDisplayName(item.category))}</td>
+      <td><span class="badge badge-${item.importance}"><i class="dot dot-${item.importance}" aria-hidden="true"></i>${IMPORTANCE_LABELS[item.importance] || item.importance}</span></td>
       <td class="muted">${escapeHtml(AGENT_LABELS[item.source_agent] || item.source_agent)}</td>
       <td class="muted tabular">${new Date(item.updated_at).toLocaleDateString()}</td>
       <td class="col-actions">
@@ -481,9 +495,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
   el('drawer-delete').addEventListener('click', async () => {
     if (!state.selectedId) return;
+    if (!window.confirm('Delete this knowledge node permanently?')) return;
     await api(`/api/knowledge/${encodeURIComponent(state.selectedId)}`, { method: 'DELETE' });
     closeDrawer();
     await refreshAll();
+    showToast('Knowledge deleted');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!el('cat-modal-backdrop').classList.contains('hidden')) {
+      closeCategoryModal();
+    } else if (!el('modal-backdrop').classList.contains('hidden')) {
+      closeModal();
+    } else if (!el('detail-drawer').classList.contains('hidden')) {
+      closeDrawer();
+    }
   });
 
   el('add-link-form').addEventListener('submit', async (e) => {
@@ -579,6 +606,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
     closeModal();
     await refreshAll();
+    showToast(id ? 'Knowledge updated' : 'Knowledge saved');
     if (id && state.selectedId === id) {
       await openDrawer(id);
     }

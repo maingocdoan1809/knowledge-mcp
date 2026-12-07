@@ -122,6 +122,7 @@ body {
 }
 
 .nav-btn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -145,7 +146,19 @@ body {
 
 .nav-btn.is-active {
   background: var(--elevated);
-  color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nav-btn.is-active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 .sidebar-stats {
@@ -207,7 +220,7 @@ body {
   height: 40px;
   padding: 0 12px;
   border-radius: 12px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-family: inherit;
@@ -458,6 +471,7 @@ body {
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 12px;
@@ -501,7 +515,7 @@ body {
 /* Forms & Settings */
 .settings-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, 720px) minmax(260px, 340px);
   gap: 20px;
   align-items: start;
 }
@@ -780,6 +794,67 @@ body {
 .m2o-create {
   color: var(--accent);
   font-weight: 550;
+}
+
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 80;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+  .topbar-filters {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .btn,
+  .input,
+  .select,
+  .nav-btn {
+    min-height: 44px;
+  }
+  .sidebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 45;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: none;
+    justify-content: space-around;
+  }
+  .brand {
+    display: none;
+  }
+  .nav-list {
+    width: 100%;
+    justify-content: space-around;
+  }
+  .nav-btn.is-active::before {
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 3px;
+  }
+  .main-content {
+    padding-bottom: 60px;
+  }
 }
 
 @media (max-width: 960px) {
