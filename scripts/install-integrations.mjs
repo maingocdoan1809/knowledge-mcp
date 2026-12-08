@@ -165,10 +165,27 @@ function installAntigravity() {
   return { mcpPath, hooksPath, skillPath };
 }
 
-const antigravity = installAntigravity();
-const claude = installClaude();
-const codex = installCodex();
-const copilot = installCopilot();
+const INSTALLERS = {
+  antigravity: installAntigravity,
+  claude: installClaude,
+  codex: installCodex,
+  copilot: installCopilot
+};
+
+// Usage: node scripts/install-integrations.mjs [--only claude,codex,antigravity]
+const onlyIdx = process.argv.indexOf('--only');
+const wanted =
+  onlyIdx >= 0 && process.argv[onlyIdx + 1]
+    ? process.argv[onlyIdx + 1].split(',').map((s) => s.trim().toLowerCase())
+    : Object.keys(INSTALLERS);
+const unknown = wanted.filter((w) => !(w in INSTALLERS));
+if (unknown.length) {
+  console.error(`Unknown target(s): ${unknown.join(', ')}. Valid: ${Object.keys(INSTALLERS).join(', ')}`);
+  process.exit(1);
+}
+
+const installed = {};
+for (const name of wanted) installed[name] = INSTALLERS[name]();
 
 console.log('Installed knowledge-mcp integrations:');
-console.log(JSON.stringify({ antigravity, claude, codex, copilot }, null, 2));
+console.log(JSON.stringify(installed, null, 2));
